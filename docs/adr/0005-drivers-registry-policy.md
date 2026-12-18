@@ -11,7 +11,7 @@ de ruche peut rendre Windows inutilisable. Il n'existe pas de registre vierge un
 
 ## Decision
 
-Pilotes (`winrepair-drivers`) :
+Pilotes (`winclean-drivers`) :
 - inventaire via `pnputil /enum-drivers`, export via `pnputil /export-driver * <dossier>`
   avec verification que l'export est lisible ;
 - classification : `StorageCritical`, `BootFilterEncryption`, `SystemBus`,
@@ -19,7 +19,7 @@ Pilotes (`winrepair-drivers`) :
 - aucune suppression automatique, toutes categories confondues ;
 - doublons et pilotes sans signataire lisible : constats en audit, reparation manuelle.
 
-Registre (`winrepair-registry`) :
+Registre (`winclean-registry`) :
 - audit R0 en lecture seule sur des regles documentees ;
 - sauvegarde R1 par `reg.exe export` avec cle validee (racine connue, pas d'UNC, pas de `..`) ;
 - aucune suppression de cle inconnue ou orpheline ;

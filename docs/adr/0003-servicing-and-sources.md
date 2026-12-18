@@ -12,9 +12,9 @@ a l'edition, l'architecture, la build, la langue et le niveau de mise a jour.
 
 ## Decision
 
-- `winrepair-dism` lance `dism.exe` et `sfc.exe` avec des arguments separes, jamais via un shell.
-- Une source n'est proposee dans le plan que si un manifeste `winrepair-source.json`
-  est present, verifie (signature, source officielle) et compatible (`winrepair-reference`).
+- `winclean-dism` lance `dism.exe` et `sfc.exe` avec des arguments separes, jamais via un shell.
+- Une source n'est proposee dans le plan que si un manifeste `winclean-source.json`
+  est present, verifie (signature, source officielle) et compatible (`winclean-reference`).
 - Architecture, edition, langue ou build differents -> `Rejected`.
 - UBR different -> `DiagnosticOnly` : utilisable pour le diagnostic, jamais pour remplacer.
 - `0x800F081F` (source introuvable) est signale comme anomalie reparable, sans forcer

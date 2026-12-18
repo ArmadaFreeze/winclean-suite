@@ -1,0 +1,16 @@
+[package]
+name = "winclean-recovery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "winclean Recovery : binaire autonome pour WinPE (hors ligne, sans WebView2)"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winclean-core.workspace = true
+winclean-windows.workspace = true
+winclean-dism.workspace = true

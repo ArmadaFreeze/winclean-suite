@@ -1,0 +1,15 @@
+[package]
+name = "winclean-transaction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Journal durable, checkpoints, transactions et suivi de rollback"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { version = "1.16.0", features = ["v4", "serde"] }
+winclean-core.workspace = true

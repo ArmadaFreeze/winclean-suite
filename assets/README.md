@@ -1,4 +1,4 @@
 # Assets
 
-Icones, captures d'ecran anonymisees et schemas de flux de WinRepair Suite.
+Icones, captures d'ecran anonymisees et schemas de flux de winclean Suite.
 Aucune cle, aucun secret et aucune donnee personnelle ne doivent etre deposes ici.

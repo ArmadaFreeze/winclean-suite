@@ -1,0 +1,11 @@
+[package]
+name = "winclean-drivers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Inventaire, export et protection des packages de pilotes via PnPUtil"
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+winclean-core.workspace = true

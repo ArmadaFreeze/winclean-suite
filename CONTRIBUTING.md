@@ -1,6 +1,6 @@
-# Contribuer a WinRepair Suite
+# Contribuer a winclean Suite
 
-Merci de contribuer. Le projet suit les regles du cahier des charges (`docs/Cahier_des_charges_WinRepair_Suite_Rust.docx`).
+Merci de contribuer. Le projet suit les regles du cahier des charges (`docs/Cahier_des_charges_winclean_Suite_Rust.docx`).
 
 ## Regles non negociables
 
@@ -20,8 +20,8 @@ Merci de contribuer. Le projet suit les regles du cahier des charges (`docs/Cahi
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo run -p winrepair-cli -- info
-cargo run -p winrepair-cli -- scan
+cargo run -p winclean-cli -- info
+cargo run -p winclean-cli -- scan
 ```
 
 ## Pull requests

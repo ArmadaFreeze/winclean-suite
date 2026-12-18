@@ -1,0 +1,19 @@
+[package]
+name = "winclean-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Modeles, politique de risques, moteur de decision et planification winclean"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+rusqlite = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { version = "1.16.0", features = ["v4", "serde"] }
+
+[features]
+default = []
+sqlite = ["dep:rusqlite"]

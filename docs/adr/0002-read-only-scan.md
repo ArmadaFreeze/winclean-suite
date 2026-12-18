@@ -13,7 +13,7 @@ un plan avec cible, source, risque et besoin de redemarrage.
 ## Decision
 
 - `ScanReport` porte toujours `read_only: true`.
-- Les actions sont construites par `build_plan` dans `winrepair-core` a partir des
+- Les actions sont construites par `build_plan` dans `winclean-core` a partir des
   anomalies, dans l'ordre DISM puis SFC.
 - `execute_plan` refuse sans consentement explicite (`--approve` en CLI, case a cocher
   en UI). `--dry-run` affiche le plan sans execution.

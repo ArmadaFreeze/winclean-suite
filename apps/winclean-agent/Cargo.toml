@@ -1,0 +1,18 @@
+[package]
+name = "winclean-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Agent privilegie winclean : file de taches locales autorisees et journalisees"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winclean-core.workspace = true
+winclean-windows.workspace = true
+winclean-dism.workspace = true
+winclean-registry.workspace = true
+winclean-drivers.workspace = true

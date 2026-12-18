@@ -1,25 +1,25 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/winrepair-core",
-    "crates/winrepair-windows",
-    "crates/winrepair-dism",
-    "crates/winrepair-registry",
-    "crates/winrepair-drivers",
-    "crates/winrepair-reference",
-    "crates/winrepair-transaction",
-    "crates/winrepair-report",
-    "apps/winrepair-ui",
-    "apps/winrepair-agent",
-    "apps/winrepair-cli",
-    "apps/winrepair-recovery",
+    "crates/winclean-core",
+    "crates/winclean-windows",
+    "crates/winclean-dism",
+    "crates/winclean-registry",
+    "crates/winclean-drivers",
+    "crates/winclean-reference",
+    "crates/winclean-transaction",
+    "crates/winclean-report",
+    "apps/winclean-ui",
+    "apps/winclean-agent",
+    "apps/winclean-cli",
+    "apps/winclean-recovery",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/ArmadaFreeze/winrepair-suite"
+repository = "https://github.com/ArmadaFreeze/winclean-suite"
 
 [workspace.dependencies]
 chrono = { version = "0.4.41", features = ["serde"] }
@@ -41,15 +41,15 @@ windows-sys = { version = "0.59.0", features = [
     "Win32_UI_Shell",
 ] }
 
-winrepair-core = { path = "crates/winrepair-core" }
-winrepair-windows = { path = "crates/winrepair-windows" }
-winrepair-dism = { path = "crates/winrepair-dism" }
-winrepair-registry = { path = "crates/winrepair-registry" }
-winrepair-drivers = { path = "crates/winrepair-drivers" }
-winrepair-reference = { path = "crates/winrepair-reference" }
-winrepair-transaction = { path = "crates/winrepair-transaction" }
-winrepair-report = { path = "crates/winrepair-report" }
-winrepair-cli = { path = "apps/winrepair-cli" }
+winclean-core = { path = "crates/winclean-core" }
+winclean-windows = { path = "crates/winclean-windows" }
+winclean-dism = { path = "crates/winclean-dism" }
+winclean-registry = { path = "crates/winclean-registry" }
+winclean-drivers = { path = "crates/winclean-drivers" }
+winclean-reference = { path = "crates/winclean-reference" }
+winclean-transaction = { path = "crates/winclean-transaction" }
+winclean-report = { path = "crates/winclean-report" }
+winclean-cli = { path = "apps/winclean-cli" }
 
 [profile.release]
 lto = "thin"

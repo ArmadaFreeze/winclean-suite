@@ -4,7 +4,7 @@
 
 Merci de ne pas ouvrir d'issue publique pour une faille de securite.
 Envoyer un rapport prive via GitHub Security Advisories :
-https://github.com/ArmadaFreeze/winrepair-suite/security/advisories/new
+https://github.com/ArmadaFreeze/winclean-suite/security/advisories/new
 
 Inclure si possible : version, etapes de reproduction, impact, correctif propose.
 Ne jamais joindre de cle BitLocker, mot de passe, jeton ou donnee personnelle.

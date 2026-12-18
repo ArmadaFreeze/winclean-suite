@@ -1,0 +1,13 @@
+[package]
+name = "winclean-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Generation des rapports avant/apres en JSON et HTML"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winclean-core.workspace = true

@@ -17,7 +17,7 @@ SQLite est facultatif selon le cahier des charges et ne doit pas etre obligatoir
 - `events.jsonl` est un journal append-only (creation, changements de statut, etapes).
 - La sortie complete de chaque etape est stockee dans `logs/step-NNN.log`.
 - Les statuts incluent `Running`, `Completed`, `Failed`, `Interrupted`, `AwaitingReboot`.
-- `recover_interrupted` (commande `winrepair recover`) marque les transactions restees
+- `recover_interrupted` (commande `winclean recover`) marque les transactions restees
   `Running` comme `Interrupted` et liste les etapes deja effectuees.
 - La possibilite de rollback est declaree avant execution :
   `Available`, `ManualRestorePossible`, `NotGuaranteed`.

@@ -3696,6 +3696,149 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
+name = "winclean-agent"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "serde",
+ "serde_json",
+ "winclean-core",
+ "winclean-dism",
+ "winclean-drivers",
+ "winclean-registry",
+ "winclean-windows",
+]
+
+[[package]]
+name = "winclean-cli"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "serde",
+ "serde_json",
+ "winclean-core",
+ "winclean-dism",
+ "winclean-drivers",
+ "winclean-reference",
+ "winclean-registry",
+ "winclean-report",
+ "winclean-transaction",
+ "winclean-windows",
+]
+
+[[package]]
+name = "winclean-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "winclean-dism"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "winclean-core",
+]
+
+[[package]]
+name = "winclean-drivers"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "winclean-core",
+]
+
+[[package]]
+name = "winclean-recovery"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "serde",
+ "serde_json",
+ "winclean-core",
+ "winclean-dism",
+ "winclean-windows",
+]
+
+[[package]]
+name = "winclean-reference"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "winclean-core",
+]
+
+[[package]]
+name = "winclean-registry"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "winclean-core",
+ "winclean-windows",
+]
+
+[[package]]
+name = "winclean-report"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "winclean-core",
+]
+
+[[package]]
+name = "winclean-transaction"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+ "winclean-core",
+]
+
+[[package]]
+name = "winclean-ui"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eframe",
+ "egui",
+ "serde_json",
+ "winclean-cli",
+ "winclean-core",
+ "winclean-report",
+ "winclean-windows",
+]
+
+[[package]]
+name = "winclean-windows"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "thiserror 2.0.21",
+ "winclean-core",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "windows"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4008,149 +4151,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "winrepair-agent"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "serde",
- "serde_json",
- "winrepair-core",
- "winrepair-dism",
- "winrepair-drivers",
- "winrepair-registry",
- "winrepair-windows",
-]
-
-[[package]]
-name = "winrepair-cli"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "serde",
- "serde_json",
- "winrepair-core",
- "winrepair-dism",
- "winrepair-drivers",
- "winrepair-reference",
- "winrepair-registry",
- "winrepair-report",
- "winrepair-transaction",
- "winrepair-windows",
-]
-
-[[package]]
-name = "winrepair-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "winrepair-dism"
-version = "0.1.0"
-dependencies = [
- "serde",
- "winrepair-core",
-]
-
-[[package]]
-name = "winrepair-drivers"
-version = "0.1.0"
-dependencies = [
- "serde",
- "winrepair-core",
-]
-
-[[package]]
-name = "winrepair-recovery"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "serde",
- "serde_json",
- "winrepair-core",
- "winrepair-dism",
- "winrepair-windows",
-]
-
-[[package]]
-name = "winrepair-reference"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "winrepair-core",
-]
-
-[[package]]
-name = "winrepair-registry"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "winrepair-core",
- "winrepair-windows",
-]
-
-[[package]]
-name = "winrepair-report"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
- "winrepair-core",
-]
-
-[[package]]
-name = "winrepair-transaction"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "uuid",
- "winrepair-core",
-]
-
-[[package]]
-name = "winrepair-ui"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "eframe",
- "egui",
- "serde_json",
- "winrepair-cli",
- "winrepair-core",
- "winrepair-report",
- "winrepair-windows",
-]
-
-[[package]]
-name = "winrepair-windows"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "serde",
- "thiserror 2.0.21",
- "windows-sys 0.59.0",
- "winrepair-core",
 ]
 
 [[package]]

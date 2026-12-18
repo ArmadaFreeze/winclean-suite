@@ -1,0 +1,16 @@
+[package]
+name = "winclean-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Wrappers surs autour des API Windows (registre, disques, privileges, memoire)"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+winclean-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

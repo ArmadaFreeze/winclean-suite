@@ -12,14 +12,14 @@ et une cible Windows x64 puis ARM64.
 
 ## Decision
 
-Organiser le code en workspace Cargo : 8 bibliotheques (`winrepair-core`, `-windows`,
+Organiser le code en workspace Cargo : 8 bibliotheques (`winclean-core`, `-windows`,
 `-dism`, `-registry`, `-drivers`, `-reference`, `-transaction`, `-report`) et 4 applications
-(`winrepair-ui`, `-agent`, `-cli`, `-recovery`). Les dependances sont declarees une seule
+(`winclean-ui`, `-agent`, `-cli`, `-recovery`). Les dependances sont declarees une seule
 fois dans `[workspace.dependencies]` et epinglees.
 
 ## Consequences
 
 - Compilation et tests par crate ; la CI construit tout le workspace sur `windows-latest`.
-- Aucune dependance circulaire : `winrepair-core` ne depend d'aucun outil Windows.
-- Les applications partagent l'orchestration via la bibliotheque `winrepair_cli`.
+- Aucune dependance circulaire : `winclean-core` ne depend d'aucun outil Windows.
+- Les applications partagent l'orchestration via la bibliotheque `winclean_cli`.
 - Limite connue : edition Rust 2021 retenue pour compatibilite, migration 2024 a evaluer.

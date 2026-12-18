@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $names = @('winrepair.exe','winrepair-agent.exe','winrepair-recovery.exe','winrepair-ui.exe')
+          $names = @('winclean.exe','winclean-agent.exe','winclean-recovery.exe','winclean-ui.exe')
           foreach ($n in $names) {
             $p = Join-Path target\release $n
             if (Test-Path $p) {

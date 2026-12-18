@@ -1,0 +1,17 @@
+[package]
+name = "winclean-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Interface graphique native winclean Suite (egui/eframe)"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+egui.workspace = true
+serde_json.workspace = true
+winclean-core.workspace = true
+winclean-cli.workspace = true
+winclean-report.workspace = true
+winclean-windows.workspace = true

@@ -1,37 +1,37 @@
 # Architecture technique
 
-Ce document decrit l'architecture de WinRepair Suite v0.1.0 et son alignement avec
-le cahier des charges (`docs/Cahier_des_charges_WinRepair_Suite_Rust.docx`).
+Ce document decrit l'architecture de winclean Suite v0.1.0 et son alignement avec
+le cahier des charges (`docs/Cahier_des_charges_winclean_Suite_Rust.docx`).
 
 ## Vue d'ensemble
 
 ```text
 +---------------------------+       +---------------------------+
-|  winrepair-ui (egui)      |       |  winrepair (CLI)          |
+|  winclean-ui (egui)      |       |  winclean (CLI)          |
 |  Accueil/Analyse/Plan     |       |  info/scan/plan/repair    |
 +-------------+-------------+       +-------------+-------------+
               |                                   |
               +---------------+-------------------+
                               v
                  +--------------------------+
-                 |  winrepair-cli (lib)     |  orchestration : scan, plan, execution
+                 |  winclean-cli (lib)     |  orchestration : scan, plan, execution
                  +--------------------------+
                    |      |        |        |
       +------------+  +---+--+  +--+----+  +------------------+
-      | winrepair- |  |win-  |  |win-   |  | winrepair-       |
+      | winclean- |  |win-  |  |win-   |  | winclean-       |
       | cli policy |  |dism  |  |registry| | drivers          |
       +------------+  +---+--+  +---+----+ +--------+---------+
                          |         |               |
                  +-------+---------+---------------+
                  v
         +-------------------+
-        | winrepair-core    |  modeles, politique de risques, plan, exec sure
+        | winclean-core    |  modeles, politique de risques, plan, exec sure
         +---------+---------+
                   |
         +---------v---------+     +---------------------+
-        | winrepair-windows |     | winrepair-reference |
+        | winclean-windows |     | winclean-reference |
         +-------------------+     +---------------------+
-        | winrepair-transaction | | winrepair-report    |
+        | winclean-transaction | | winclean-report    |
         +-----------------------+ +---------------------+
 ```
 
@@ -48,7 +48,7 @@ le cahier des charges (`docs/Cahier_des_charges_WinRepair_Suite_Rust.docx`).
 
 ## Idees cles par crate
 
-### winrepair-core
+### winclean-core
 
 - `models.rs` : `SystemInfo`, `Issue`, `ObjectClass`, `ResultState`, `Severity`,
   `Confidence`, `RiskLevel`, `RollbackCapability`, `ActionTool`, `RepairAction`.
@@ -58,20 +58,20 @@ le cahier des charges (`docs/Cahier_des_charges_WinRepair_Suite_Rust.docx`).
   par cle de registre, export pilotes avant toute action sur les pilotes.
 - `exec.rs` : execution d'outils sans shell, validation de chemins locaux.
 
-### winrepair-windows
+### winclean-windows
 
 Wrappers Win32 via `windows-sys` cibles Windows uniquement (fallback vide hors Windows) :
 lecture de valeurs de registre, existence de cle, espace disque, memoire physique,
 privileges (`IsUserAnAdmin`), enumeration des lecteurs, collecte `SystemInfo`.
 
-### winrepair-dism
+### winclean-dism
 
 Orchestre `dism.exe` (`/Online` ou `/Image:<chemin>`) et `sfc.exe /scannow`.
 Arguments toujours separes. Codes 3010 et 1641 -> redemarrage requis.
 `0x800F081F` -> source introuvable, signale comme anomalie. Aucune ecriture directe
 dans `WinSxS`, `ManifestCache` ou `CatRoot`.
 
-### winrepair-registry
+### winclean-registry
 
 - R0 : audit en lecture seule de regles documentees.
 - R1 : export via `reg.exe export <cle> <fichier> /y`, chemin absolu obligatoire.
@@ -79,21 +79,21 @@ dans `WinSxS`, `ManifestCache` ou `CatRoot`.
   `safe_correction = true` ; aucune operation R3/R4.
 - Ruches protegees (`SAM`, `SECURITY`, `SYSTEM`, `SOFTWARE`) uniquement listees.
 
-### winrepair-drivers
+### winclean-drivers
 
 `pnputil.exe /enum-drivers` (analyse des libelles traduits ou anglais) et
 `/export-driver * <dossier absolu>`. Classification : stockage critique, boot/filtre/
 chiffrement, bus systeme, GPU/audio/reseau, peripherique. `auto_delete_allowed` est
 toujours faux. Les doublons sont audit seulement.
 
-### winrepair-reference
+### winclean-reference
 
 Valide l'empreinte d'une source : source officielle Microsoft, signature verifiee,
 edition, architecture, langue et build identiques. Un UBR different donne
 `DiagnosticOnly`. Toute divergence majeure donne `Rejected`.
 Calcule le SHA-256 d'une image par blocs (lecture seule).
 
-### winrepair-transaction
+### winclean-transaction
 
 Dossier `journal/transactions/<id>/` :
 - `transaction.json` (ecriture atomique via fichier temporaire + renommage),
@@ -103,7 +103,7 @@ Dossier `journal/transactions/<id>/` :
 Statuts : `Planned`, `Running`, `Completed`, `Failed`, `RolledBack`, `Interrupted`,
 `AwaitingReboot`. `recover_interrupted` marque les transactions restees `Running`.
 
-### winrepair-report
+### winclean-report
 
 `ReportBundle` : scan avant, plan, resultats d'actions, scan apres. Resume separe
 reussites, echecs, inconnus et intervention humaine. Taux de reparation calcule
@@ -111,13 +111,13 @@ uniquement sur les anomalies reellement levees. HTML echappe (protection XSS).
 
 ### Applications
 
-- **winrepair-cli** : binaire `winrepair` + bibliotheque `winrepair_cli` partagee avec l'UI.
-- **winrepair-ui** : egui/eframe, 5 ecrans, sans WebView2, compatible WinPE si l'image
+- **winclean-cli** : binaire `winclean` + bibliotheque `winclean_cli` partagee avec l'UI.
+- **winclean-ui** : egui/eframe, 5 ecrans, sans WebView2, compatible WinPE si l'image
   contient les bibliotheques graphiques requises (le mode texte reste la reference WinPE).
-- **winrepair-agent** : liste blanche de taches (`system_info`, `dism_check_health`,
+- **winclean-agent** : liste blanche de taches (`system_info`, `dism_check_health`,
   `registry_audit`, `drivers_enumerate`, `drivers_export`), file JSON locale,
   resultats et journal. Aucune commande arbitraire.
-- **winrepair-recovery** : decouverte des volumes sans supposer `C:`, etat BitLocker via
+- **winclean-recovery** : decouverte des volumes sans supposer `C:`, etat BitLocker via
   `manage-bde -status` (lecture seule, aucun contournement), reparation hors ligne
   DISM `/Image`, menu interactif ou sous-commandes.
 

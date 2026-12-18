@@ -1,0 +1,281 @@
+//! winclean Agent : execute uniquement des taches locales autorisees.
+//!
+//! Phase 0/1 : file de taches JSON dans un dossier d'etat protege
+//! (par defaut C:\ProgramData\winclean\Agent). Chaque tache est validee contre
+//! une liste blanche, executee en lecture seule ou via un outil Microsoft,
+//! journalisee, puis deplacee dans `done/`. Aucune commande shell n'est executee.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+
+use chrono::Utc;
+use clap::{Parser, Subcommand};
+use serde::{Deserialize, Serialize};
+use winclean_core::error::CoreError;
+
+#[derive(Parser)]
+#[command(
+    name = "winclean-agent",
+    version,
+    about = "Agent local winclean (taches autorisees uniquement)"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: AgentCommands,
+}
+
+#[derive(Subcommand)]
+enum AgentCommands {
+    /// Traite la file de taches (une passe avec --once)
+    Run {
+        #[arg(long, default_value = "C:\\ProgramData\\winclean\\Agent")]
+        state_dir: PathBuf,
+        #[arg(long)]
+        once: bool,
+        #[arg(long, default_value_t = 5)]
+        poll_seconds: u64,
+    },
+    /// Affiche l'etat de la file
+    Status {
+        #[arg(long, default_value = "C:\\ProgramData\\winclean\\Agent")]
+        state_dir: PathBuf,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct Job {
+    id: String,
+    kind: JobKind,
+    requester: String,
+    created_at_utc: String,
+    #[serde(default)]
+    params: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum JobKind {
+    SystemInfo,
+    DismCheckHealth,
+    RegistryAudit,
+    DriversEnumerate,
+    DriversExport,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct JobResult {
+    id: String,
+    kind: JobKind,
+    success: bool,
+    finished_at_utc: String,
+    summary: String,
+    data: serde_json::Value,
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        AgentCommands::Status { state_dir } => status(&state_dir),
+        AgentCommands::Run {
+            state_dir,
+            once,
+            poll_seconds,
+        } => run(&state_dir, once, poll_seconds),
+    };
+    if let Err(e) = result {
+        eprintln!("Erreur agent : {e}");
+        std::process::exit(1);
+    }
+}
+
+fn ensure_dirs(state_dir: &Path) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
+    let queue = state_dir.join("queue");
+    let results = state_dir.join("results");
+    let done = state_dir.join("done");
+    fs::create_dir_all(&queue)?;
+    fs::create_dir_all(&results)?;
+    fs::create_dir_all(&done)?;
+    Ok((queue, results, done))
+}
+
+fn log_line(state_dir: &Path, line: &str) {
+    use std::io::Write;
+    if fs::create_dir_all(state_dir).is_ok() {
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(state_dir.join("agent.log"))
+        {
+            let _ = writeln!(f, "{} {}", Utc::now().to_rfc3339(), line);
+        }
+    }
+}
+
+fn status(state_dir: &Path) -> Result<(), CoreError> {
+    let (queue, results, done) = ensure_dirs(state_dir)?;
+    println!("Dossier d'etat : {}", state_dir.display());
+    for (name, dir) in [
+        ("en attente", queue),
+        ("resultats", results),
+        ("termines", done),
+    ] {
+        let count = fs::read_dir(&dir).map(|rd| rd.count()).unwrap_or(0);
+        println!("  {name} : {count}");
+    }
+    Ok(())
+}
+
+fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError> {
+    let (queue, results, done) = ensure_dirs(state_dir)?;
+    log_line(state_dir, "agent demarre");
+    loop {
+        let mut processed = 0usize;
+        let mut entries: Vec<PathBuf> = fs::read_dir(&queue)?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false))
+            .collect();
+        entries.sort();
+        for job_path in entries {
+            match process_job(state_dir, &job_path, &results) {
+                Ok(id) => {
+                    let dest = done.join(format!("{id}.json"));
+                    let _ = fs::rename(&job_path, &dest);
+                    processed += 1;
+                }
+                Err(e) => {
+                    log_line(
+                        state_dir,
+                        &format!("tache refusee {} : {e}", job_path.display()),
+                    );
+                    let rejected = state_dir.join("rejected");
+                    let _ = fs::create_dir_all(&rejected);
+                    let _ = fs::rename(
+                        &job_path,
+                        rejected.join(job_path.file_name().unwrap_or_default()),
+                    );
+                }
+            }
+        }
+        if once {
+            log_line(state_dir, &format!("passe unique : {processed} tache(s)"));
+            return Ok(());
+        }
+        thread::sleep(Duration::from_secs(poll_seconds.max(1)));
+    }
+}
+
+fn validate_job(job: &Job) -> Result<(), CoreError> {
+    if job.id.is_empty() || job.id.len() > 64 || job.id.contains(['/', '\\', '.']) {
+        return Err(CoreError::InvalidArgument(
+            "identifiant de tache invalide".into(),
+        ));
+    }
+    if job.requester.trim().is_empty() {
+        return Err(CoreError::InvalidArgument("demandeur absent".into()));
+    }
+    Ok(())
+}
+
+fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<String, CoreError> {
+    let data = fs::read_to_string(job_path)?;
+    let job: Job = serde_json::from_str(&data)?;
+    validate_job(&job)?;
+
+    let result = match &job.kind {
+        JobKind::SystemInfo => {
+            let info = winclean_windows::collect_system_info();
+            JobResult {
+                id: job.id.clone(),
+                kind: job.kind.clone(),
+                success: true,
+                finished_at_utc: Utc::now().to_rfc3339(),
+                summary: "identite systeme collectee".into(),
+                data: serde_json::to_value(&info).unwrap_or_default(),
+            }
+        }
+        JobKind::DismCheckHealth => match winclean_dism::check_health(None) {
+            Ok(r) => JobResult {
+                id: job.id.clone(),
+                kind: job.kind.clone(),
+                success: r.outcome.success(),
+                finished_at_utc: Utc::now().to_rfc3339(),
+                summary: r.outcome.summary(),
+                data: serde_json::to_value(&r).unwrap_or_default(),
+            },
+            Err(e) => failed(&job, &format!("DISM indisponible : {e}")),
+        },
+        JobKind::RegistryAudit => {
+            let rules = winclean_registry::default_rules();
+            match winclean_registry::audit_rules(&rules) {
+                Ok(findings) => JobResult {
+                    id: job.id.clone(),
+                    kind: job.kind.clone(),
+                    success: true,
+                    finished_at_utc: Utc::now().to_rfc3339(),
+                    summary: format!("{} regles auditees", findings.len()),
+                    data: serde_json::to_value(&findings).unwrap_or_default(),
+                },
+                Err(e) => failed(&job, &format!("audit registre : {e}")),
+            }
+        }
+        JobKind::DriversEnumerate => match winclean_drivers::enumerate_packages() {
+            Ok(packages) => JobResult {
+                id: job.id.clone(),
+                kind: job.kind.clone(),
+                success: true,
+                finished_at_utc: Utc::now().to_rfc3339(),
+                summary: format!("{} packages inventories", packages.len()),
+                data: serde_json::to_value(&packages).unwrap_or_default(),
+            },
+            Err(e) => failed(&job, &format!("pnputil : {e}")),
+        },
+        JobKind::DriversExport => {
+            // Le dossier cible doit etre absolu et fourni dans params.destination.
+            let dest = job
+                .params
+                .get("destination")
+                .and_then(|v| v.as_str())
+                .map(PathBuf::from);
+            match dest {
+                Some(dest) if dest.is_absolute() && !dest.to_string_lossy().starts_with("\\\\") => {
+                    match winclean_drivers::export_all(&dest) {
+                        Ok(path) => JobResult {
+                            id: job.id.clone(),
+                            kind: job.kind.clone(),
+                            success: true,
+                            finished_at_utc: Utc::now().to_rfc3339(),
+                            summary: format!("pilotes exportes vers {}", path.display()),
+                            data: serde_json::json!({ "destination": path }),
+                        },
+                        Err(e) => failed(&job, &format!("export pilotes : {e}")),
+                    }
+                }
+                _ => failed(&job, "destination absolue requise dans params.destination"),
+            }
+        }
+    };
+
+    fs::write(
+        results_dir.join(format!("{}.result.json", job.id)),
+        serde_json::to_string_pretty(&result)?,
+    )?;
+    log_line(
+        state_dir,
+        &format!("tache {} traitee : {}", job.id, result.summary),
+    );
+    Ok(job.id.clone())
+}
+
+fn failed(job: &Job, summary: &str) -> JobResult {
+    JobResult {
+        id: job.id.clone(),
+        kind: job.kind.clone(),
+        success: false,
+        finished_at_utc: Utc::now().to_rfc3339(),
+        summary: summary.to_string(),
+        data: serde_json::Value::Null,
+    }
+}

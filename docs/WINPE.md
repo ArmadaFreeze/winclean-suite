@@ -1,6 +1,6 @@
 # Mode recuperation WinPE
 
-Le binaire `winrepair-recovery` est autonome (Rust, sans WebView2, sans Internet)
+Le binaire `winclean-recovery` est autonome (Rust, sans WebView2, sans Internet)
 et fonctionne dans une image Microsoft Windows PE creee avec le Windows ADK.
 
 ## Ce que fait le mode WinPE
@@ -17,10 +17,10 @@ et fonctionne dans une image Microsoft Windows PE creee avec le Windows ADK.
 ## Commandes
 
 ```text
-winrepair-recovery discover [--json]
-winrepair-recovery bitlocker --drive D:
-winrepair-recovery repair --drive D: [--source E:\sources\install.wim] --approve
-winrepair-recovery            (menu interactif)
+winclean-recovery discover [--json]
+winclean-recovery bitlocker --drive D:
+winclean-recovery repair --drive D: [--source E:\sources\install.wim] --approve
+winclean-recovery            (menu interactif)
 ```
 
 ## Creation du media (Windows ADK)
@@ -30,16 +30,16 @@ winrepair-recovery            (menu interactif)
 3. Construire l'image et le binaire :
 
 ```powershell
-cargo build --release -p winrepair-recovery
-powershell -ExecutionPolicy Bypass -File scripts\make-winpe.ps1 -RecoveryExe target\release\winrepair-recovery.exe
+cargo build --release -p winclean-recovery
+powershell -ExecutionPolicy Bypass -File scripts\make-winpe.ps1 -RecoveryExe target\release\winclean-recovery.exe
 ```
 
 Le script `scripts/make-winpe.ps1` :
 - copie les fichiers WinPE dans un dossier de travail (`copype amd64`);
 - ajoute les composants optionnels `WinPE-WMI` et `WinPE-Scripting` ;
-- copie `winrepair-recovery.exe` dans `\Windows\System32` de l'image ;
-- ajoute un `startnet.cmd` qui lance `winrepair-recovery` ;
-- produit `out\winrepair-recovery.iso`.
+- copie `winclean-recovery.exe` dans `\Windows\System32` de l'image ;
+- ajoute un `startnet.cmd` qui lance `winclean-recovery` ;
+- produit `out\winclean-recovery.iso`.
 
 4. Graver l'ISO sur une cle USB ou l'utiliser dans une VM UEFI.
 

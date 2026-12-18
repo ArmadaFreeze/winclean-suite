@@ -1,5 +1,5 @@
 name: Rapport de bug
-description: Signaler un comportement anormal de WinRepair Suite
+description: Signaler un comportement anormal de winclean Suite
 labels: ["bug"]
 body:
   - type: markdown
@@ -10,7 +10,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version de WinRepair Suite
+      label: Version de winclean Suite
       placeholder: "0.1.0"
     validations:
       required: true
@@ -26,10 +26,10 @@ body:
     attributes:
       label: Composant
       options:
-        - winrepair-ui
-        - winrepair (CLI)
-        - winrepair-agent
-        - winrepair-recovery (WinPE)
+        - winclean-ui
+        - winclean (CLI)
+        - winclean-agent
+        - winclean-recovery (WinPE)
         - Moteur / plan de reparation
         - Documentation
     validations:

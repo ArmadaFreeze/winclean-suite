@@ -1,0 +1,11 @@
+[package]
+name = "winclean-dism"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Adaptateur DISM / SFC / CBS avec execution sure des outils Microsoft"
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+winclean-core.workspace = true
