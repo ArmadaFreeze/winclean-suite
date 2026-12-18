@@ -1,0 +1,60 @@
+name: Rapport de bug
+description: Signaler un comportement anormal de WinRepair Suite
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de ne joindre aucune cle BitLocker, aucun secret, aucune donnee personnelle.
+        Pour une faille de securite, utiliser SECURITY.md au lieu de cette page.
+  - type: input
+    id: version
+    attributes:
+      label: Version de WinRepair Suite
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version de Windows
+      placeholder: "Windows 11 23H2 build 22631.x x64"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Composant
+      options:
+        - winrepair-ui
+        - winrepair (CLI)
+        - winrepair-agent
+        - winrepair-recovery (WinPE)
+        - Moteur / plan de reparation
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Etapes pour reproduire
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Comportement observe
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux ou rapport anonymise
+      description: Verifier qu'aucune donnee personnelle ou secret n'est present.
+      render: text

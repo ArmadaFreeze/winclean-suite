@@ -1,0 +1,17 @@
+[package]
+name = "winrepair-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Interface graphique native WinRepair Suite (egui/eframe)"
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+eframe.workspace = true
+egui.workspace = true
+serde_json.workspace = true
+winrepair-core.workspace = true
+winrepair-cli.workspace = true
+winrepair-report.workspace = true
+winrepair-windows.workspace = true

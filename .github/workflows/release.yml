@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build et publication de release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilation release
+        run: cargo build --workspace --release
+      - name: Assemblage et empreintes SHA-256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $names = @('winrepair.exe','winrepair-agent.exe','winrepair-recovery.exe','winrepair-ui.exe')
+          foreach ($n in $names) {
+            $p = Join-Path target\release $n
+            if (Test-Path $p) {
+              Copy-Item $p dist\
+              $hash = (Get-FileHash $p -Algorithm SHA256).Hash.ToLower()
+              "$hash  $n" | Out-File -Append -Encoding ascii dist\SHA256SUMS.txt
+            }
+          }
+          Copy-Item README.md dist\
+          Copy-Item LICENSE dist\
+      - name: Publication
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**
+          generate_release_notes: true

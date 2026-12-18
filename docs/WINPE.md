@@ -1,0 +1,63 @@
+# Mode recuperation WinPE
+
+Le binaire `winrepair-recovery` est autonome (Rust, sans WebView2, sans Internet)
+et fonctionne dans une image Microsoft Windows PE creee avec le Windows ADK.
+
+## Ce que fait le mode WinPE
+
+- Decouvre les disques, partitions et installations Windows **sans supposer la lettre C:**.
+- Detecte BitLocker via `manage-bde -status` (lecture seule). Le deverrouillage se fait
+  uniquement par l'utilisateur avec sa cle de recuperation :
+  `manage-bde -unlock D: -RecoveryPassword <cle>` (saisie manuelle).
+- Repare hors ligne avec `DISM /Image:<lecteur>:\Windows /Cleanup-Image /RestoreHealth`
+  et une source optionnelle absolue (`/Source:... /LimitAccess`).
+- Ne tente jamais de contourner le chiffrement, ne supprime aucun fichier utilisateur.
+- Ne doit pas etre lance sur un volume verrouille ou non monte.
+
+## Commandes
+
+```text
+winrepair-recovery discover [--json]
+winrepair-recovery bitlocker --drive D:
+winrepair-recovery repair --drive D: [--source E:\sources\install.wim] --approve
+winrepair-recovery            (menu interactif)
+```
+
+## Creation du media (Windows ADK)
+
+1. Installer le **Windows ADK** et le module **Windows PE add-on** sur un poste admin.
+2. Ouvrir **Deployment and Imaging Tools Environment** en administrateur.
+3. Construire l'image et le binaire :
+
+```powershell
+cargo build --release -p winrepair-recovery
+powershell -ExecutionPolicy Bypass -File scripts\make-winpe.ps1 -RecoveryExe target\release\winrepair-recovery.exe
+```
+
+Le script `scripts/make-winpe.ps1` :
+- copie les fichiers WinPE dans un dossier de travail (`copype amd64`);
+- ajoute les composants optionnels `WinPE-WMI` et `WinPE-Scripting` ;
+- copie `winrepair-recovery.exe` dans `\Windows\System32` de l'image ;
+- ajoute un `startnet.cmd` qui lance `winrepair-recovery` ;
+- produit `out\winrepair-recovery.iso`.
+
+4. Graver l'ISO sur une cle USB ou l'utiliser dans une VM UEFI.
+
+## Matrice de test WinPE (a valider en Phase 4)
+
+| Scenario | Resultat attendu |
+|---|---|
+| UEFI/GPT, Secure Boot | Demarrage et decouverte des volumes |
+| NVMe / SATA AHCI | Disque visible ; pilote manquant signale sinon |
+| Intel VMD/RAID | Chargement du pilote de stockage depuis une source controlee |
+| BitLocker verrouille | Volume signale verrouille ; deverrouillage par cle utilisateur |
+| Plusieurs installations Windows | Chaque installation listee avec son lecteur reel |
+| Windows non amorcable | DISM /Image sur snapshot, aucune ecriture sur le mauvais volume |
+| Coupure pendant l'operation | Journal/rapport conserves sur support externe |
+
+## Limites actuelles
+
+- Interface textuelle uniquement (l'interface graphique WinPE sera etudiee apres validation).
+- L'ajout de pilotes depuis un dossier approuve se fait via `drvload`/`pnputil` dans WinPE
+  (procedure documentee, non automatisee dans la v0.1.0).
+- Les rapports sont ecrits par l'utilisateur vers un support externe choisi.

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "read_only": true,
+  "generated_at_utc": "2026-12-18T10:00:00Z",
+  "system": {
+    "product_name": "Windows 11 Pro",
+    "edition": "Professional",
+    "display_version": "23H2",
+    "build": 22631,
+    "ubr": 3000,
+    "architecture": "x64",
+    "language": "fr-FR",
+    "windows_dir": "C:\\Windows",
+    "system_drive": "C:",
+    "free_bytes": 53687091200,
+    "total_bytes": 214748364800,
+    "ram_bytes": 17179869184,
+    "is_admin": true,
+    "reboot_pending": false,
+    "bitlocker_status": null,
+    "captured_at_utc": "2026-12-18T10:00:00Z"
+  },
+  "issues": [
+    {
+      "id": "ISS-CBS-OK",
+      "category": "servicing",
+      "object_class": "component_store",
+      "state": "intact",
+      "severity": "info",
+      "confidence": "high",
+      "title": "Magasin de composants sain (DISM CheckHealth)",
+      "reason": "DISM ne signale aucune corruption marquee.",
+      "evidence": ["dism.exe /Online /Cleanup-Image /CheckHealth -> code 0"],
+      "repairable": false
+    },
+    {
+      "id": "ISS-REG-LSASSP",
+      "category": "registry",
+      "object_class": "registry",
+      "state": "missing",
+      "severity": "medium",
+      "confidence": "medium",
+      "title": "Valeur de registre a verifier : HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\BootExecute",
+      "reason": "Valeur attendue : present ; valeur observee : None. Correction manuelle requise.",
+      "evidence": ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager"],
+      "repairable": false
+    }
+  ],
+  "checked_categories": ["system", "storage", "servicing", "registry"]
+}

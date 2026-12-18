@@ -1,0 +1,29 @@
+[package]
+name = "winrepair-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Commandes operateur WinRepair Suite (diagnostic, plan, reparation, rapports)"
+repository.workspace = true
+
+[[bin]]
+name = "winrepair"
+path = "src/main.rs"
+
+[lib]
+name = "winrepair_cli"
+path = "src/lib.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+winrepair-core.workspace = true
+winrepair-windows.workspace = true
+winrepair-dism.workspace = true
+winrepair-registry.workspace = true
+winrepair-drivers.workspace = true
+winrepair-reference.workspace = true
+winrepair-transaction.workspace = true
+winrepair-report.workspace = true

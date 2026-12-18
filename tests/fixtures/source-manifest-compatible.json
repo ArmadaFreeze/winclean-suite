@@ -1,0 +1,11 @@
+{
+  "path": "E:\\sources\\install.wim",
+  "edition": "Professional",
+  "architecture": "x64",
+  "build": 22631,
+  "ubr": 3000,
+  "language": "fr-FR",
+  "sha256": null,
+  "signature_verified": true,
+  "official_microsoft": true
+}
