@@ -1,0 +1,19 @@
+# cargo-deny configuration for WinClean Suite
+
+metadata-visibility: hidden
+package-visibility: public
+
+[[tool.cargo-deny.license]]
+  include: true
+  requireLicense: true
+  ignore:
+    prefix:
+      - "MIT"
+      - "Apache-2.0"
+      - "BSD-3-Clause"
+
+[[tool.cargo-deny.cves]]
+  enable: true
+
+[[tool.cargo-deny.unlicense]]
+  enable: false

@@ -1,0 +1,47 @@
+<!-- WiX installer for WinClean Suite -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2009/wi">
+
+  <Product Name="WinClean Suite"
+         Id="*
+         Manufacturer="ArmadaFreeze"
+         Language="1033"
+         Version="0.1.0">
+
+    <Package InstallerVersion="200"
+             Compressed="yes"
+             InstallScope="machine"
+             PerMachine="yes"
+             DowngradeErrorMessage="A newer version is already installed.">
+
+      <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+
+      <MediaTemplate Cabinet="winclean.cab" />
+
+      <Feature Id="Complete"
+               Title="WinClean Suite"
+               Level="1">
+
+        <ComponentGroupRef Id="ProductComponents" />
+
+      </Feature>
+
+    </Package>
+
+  </Product>
+
+  <Fragment>
+
+    <Directory Id="TARGETDIR">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER">
+          <Component Id="ProductComponent" Guid="*">
+            <File Source="*"
+                  KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+  </Fragment>
+
+</Wix>
