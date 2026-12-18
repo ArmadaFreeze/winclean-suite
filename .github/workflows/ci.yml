@@ -28,6 +28,24 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
+  supply-chain:
+    name: Chaine d'approvisionnement (cargo-deny, SBOM)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+      - name: Generer le SBOM CycloneDX
+        shell: pwsh
+        run: ./scripts/sbom.ps1 -OutputPath dist\sbom.cdx.json
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: winclean-sbom
+          path: dist/sbom.cdx.json
+
   build-x64:
     name: Build Windows x64
     runs-on: windows-latest

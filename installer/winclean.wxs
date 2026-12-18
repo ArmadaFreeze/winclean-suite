@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Installateur WiX v5 de winclean Suite.
+  Construit par .github/workflows/release.yml :
+    wix build installer\winclean.wxs -d BinDir=target\release -d Version=0.1.0 -o dist\winclean-x64.msi
+  Le MSI est ensuite signe avec signtool si le certificat de signature est configure.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="winclean Suite"
+    Manufacturer="ArmadaFreeze"
+    Version="$(var.Version)"
+    UpgradeCode="4f2b7c1e-8a3d-4e6f-9b5c-2d1a7e0f6c34"
+    Scope="perMachine"
+    Compressed="yes">
+    <SummaryInformation Description="winclean Suite - diagnostic et reparation prudente de Windows" />
+    <MajorUpgrade
+      DowngradeErrorMessage="Une version plus recente de winclean Suite est deja installee." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="winclean Suite">
+        <Component Id="WincleanBinaries" Guid="9c3e5a10-6b7d-4f2a-8e1c-7d0b4a2f9e51">
+          <File Id="WincleanCliExe" Source="$(var.BinDir)\winclean.exe" KeyPath="yes" />
+          <File Id="WincleanUiExe" Source="$(var.BinDir)\winclean-ui.exe" />
+          <File Id="WincleanAgentExe" Source="$(var.BinDir)\winclean-agent.exe" />
+          <File Id="WincleanRecoveryExe" Source="$(var.BinDir)\winclean-recovery.exe" />
+        </Component>
+        <Component Id="WincleanDocs" Guid="a1d4f6b2-3c8e-4a9d-b7f5-0e2c6d8a4b73">
+          <File Id="WincleanReadme" Source="$(var.RepoRoot)\README.md" Name="README.md" />
+          <File Id="WincleanLicense" Source="$(var.RepoRoot)\LICENSE" Name="LICENSE.txt" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="winclean Suite" Level="1">
+      <ComponentRef Id="WincleanBinaries" />
+      <ComponentRef Id="WincleanDocs" />
+    </Feature>
+  </Package>
+</Wix>

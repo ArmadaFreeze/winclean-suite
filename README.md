@@ -10,7 +10,7 @@
 
 winclean Suite identifie les corruptions et incoherences d'une installation Windows existante, propose un plan de reparation cible et execute uniquement les operations compatibles avec la conservation des donnees, des applications, des comptes et des parametres. Le langage principal est **Rust**, avec une interface native (egui/eframe), une CLI, un agent local et un binaire de recuperation hors ligne pour WinPE.
 
-> Statut : **prototype Phase 0/1 (v0.1.0)**. Le scan en lecture seule, la validation des sources, le plan de reparation, le journal transactionnel, les rapports JSON/HTML, l'audit registre, l'inventaire/export des pilotes, la CLI, l'agent local, le mode WinPE (decouverte + DISM hors ligne) et l'interface graphique sont implementes. L'installateur signe, la signature de code, les mises a jour signees, le SBOM et les tests VM completes relevent des phases suivantes (voir la feuille de route).
+> Statut : **v0.1.0 (Phases 0/1 et 2)**. Le scan en lecture seule, la validation des sources, le plan de reparation, le journal transactionnel, les rapports JSON/HTML, l'audit registre, l'inventaire/export des pilotes, la CLI, l'agent local, le mode WinPE (decouverte + DISM hors ligne) et l'interface graphique sont implementes. Phase 2 : SBOM CycloneDX via `cargo metadata`, configuration `cargo-deny`, signature de code dans le workflow de release, installateur WiX et commande `update` de verification des mises a jour signees (Ed25519). Les tests VM completes restent a mener.
 
 ### Promesse produit
 
@@ -80,14 +80,15 @@ cargo run -p winclean-ui --release
 - [Mode WinPE / recuperation](docs/WINPE.md)
 - [Securite](SECURITY.md)
 - [Decisions d'architecture (ADR)](docs/adr/)
-- [Cahier des charges](docs/Cahier_des_charges_winclean_Suite_Rust.docx)
+- [Cahier des charges](docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md)
+- [Mises a jour signees](docs/UPDATES.md)
 
 ### Limites connues de la v0.1.0
 
 - Disques defaillants, pannes materiel, infections actives et sources absentes/incompatibles : hors perimetre.
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
-- Installateur signe, mises a jour signees et SBOM : phases ulterieures.
+- La signature de code et l'installateur WiX sont construits en release ; ils dependent des secrets de signature du depot et n'ont pas ete testes localement. Les mises a jour signees sont verifiees manuellement (`winclean update check` / `verify`), sans installation automatique.
 - L'interface graphique execute le scan dans le thread principal (prototype) ; la version finale utilisera des taches en arriere-plan.
 
 ### Licence
@@ -102,7 +103,7 @@ MIT - voir [LICENSE](LICENSE).
 
 winclean Suite detects corruption and inconsistencies in an existing Windows installation, proposes a targeted repair plan and runs only operations that preserve data, applications, accounts and settings. Main language: **Rust**, with a native UI (egui/eframe), a CLI, a local agent and an offline recovery binary for WinPE.
 
-> Status: **Phase 0/1 prototype (v0.1.0)**. Read-only scan, source validation, repair plan, durable transaction journal, JSON/HTML reports, registry audit, driver inventory/export, CLI, local agent, WinPE mode (discovery + offline DISM) and the GUI are implemented. Signed installer, code signing, signed updates, SBOM and full VM test campaigns belong to later phases.
+> Status: **v0.1.0 (Phases 0/1 and 2)**. Read-only scan, source validation, repair plan, durable transaction journal, JSON/HTML reports, registry audit, driver inventory/export, CLI, local agent, WinPE mode (discovery + offline DISM) and the GUI are implemented. Phase 2: CycloneDX SBOM via `cargo metadata`, `cargo-deny` config, code signing in the release workflow, WiX installer and signed update verification (`update` CLI command, Ed25519). Full VM test campaigns remain to be run.
 
 ### Product promise
 

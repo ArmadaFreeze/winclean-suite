@@ -94,6 +94,21 @@ vers un dossier absolu verifie.
 
 Audit des regles documentees + inventaire des ruches ; export/sauvegarde d'une cle.
 
+### `winclean update check --manifest <fichier.json> [--public-key <base64>]`
+
+Verifie la signature Ed25519 d'un manifeste de mise a jour, affiche version,
+canal, URL, SHA-256 et notes, puis indique si la version est plus recente que
+celle installee. Aucun telechargement ni remplacement automatique. La cle
+publique vient de `--public-key`, sinon de `WINCLEAN_UPDATE_PUBLIC_KEY`, sinon de
+la cle injectee au build.
+
+### `winclean update verify --manifest <fichier.json> --file <artefact> [--public-key <base64>]`
+
+Verifie la signature du manifeste puis compare le SHA-256 de l'artefact telecharge
+a l'empreinte signee. Refuse l'artefact en cas d'ecart.
+
+Voir [UPDATES.md](UPDATES.md) pour le format et la signature.
+
 ## Codes de sortie
 
 - `0` : succes.

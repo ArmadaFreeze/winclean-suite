@@ -10,29 +10,82 @@ permissions:
 
 jobs:
   release:
-    name: Build et publication de release
+    name: Build, signature et publication de release
     runs-on: windows-latest
+    env:
+      # Certificat de signature de code (base64 du .pfx) et mot de passe, fournis
+      # uniquement via les secrets du depot. Etapes de signature ignorees si absent.
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+
       - name: Compilation release
         run: cargo build --workspace --release
-      - name: Assemblage et empreintes SHA-256
+
+      - name: Assemblage des binaires
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $names = @('winclean.exe','winclean-agent.exe','winclean-recovery.exe','winclean-ui.exe')
           foreach ($n in $names) {
             $p = Join-Path target\release $n
-            if (Test-Path $p) {
-              Copy-Item $p dist\
-              $hash = (Get-FileHash $p -Algorithm SHA256).Hash.ToLower()
-              "$hash  $n" | Out-File -Append -Encoding ascii dist\SHA256SUMS.txt
-            }
+            if (Test-Path $p) { Copy-Item $p dist\ }
+            else { throw "Binaire absent : $p" }
           }
           Copy-Item README.md dist\
           Copy-Item LICENSE dist\
+
+      - name: Installer WiX Toolset
+        shell: pwsh
+        run: |
+          dotnet tool install --tool-path .wix wix --version "5.*"
+          if ($LASTEXITCODE -ne 0) { throw "installation WiX impossible" }
+
+      - name: Construire l'installateur MSI
+        shell: pwsh
+        run: |
+          $version = "$env:GITHUB_REF_NAME".TrimStart('v')
+          .\.wix\wix.exe build installer\winclean.wxs -d BinDir=target\release -d RepoRoot=. -d Version=$version -o dist\winclean-$version-x64.msi
+          if ($LASTEXITCODE -ne 0) { throw "build WiX a echoue" }
+
+      - name: Preparer le certificat de signature
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          $bytes = [Convert]::FromBase64String($env.WINDOWS_CERTIFICATE)
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\winclean-sign.pfx", $bytes)
+
+      - name: Signer les binaires et l'installateur
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe introuvable" }
+          $pfx = "$env:RUNNER_TEMP\winclean-sign.pfx"
+          foreach ($f in (Get-ChildItem dist\*.exe) + (Get-ChildItem dist\*.msi)) {
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signature echouee : $($f.Name)" }
+          }
+
+      - name: Generer le SBOM (CycloneDX)
+        shell: pwsh
+        run: ./scripts/sbom.ps1 -OutputPath dist\sbom.cdx.json
+
+      - name: Empreintes SHA-256
+        shell: pwsh
+        run: |
+          $sums = "dist\SHA256SUMS.txt"
+          if (Test-Path $sums) { Remove-Item $sums }
+          Get-ChildItem dist\* -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Append -Encoding ascii $sums
+          }
+          Get-Content $sums
+
       - name: Publication
         uses: softprops/action-gh-release@v2
         with:

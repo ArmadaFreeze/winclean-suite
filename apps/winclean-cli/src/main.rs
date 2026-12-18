@@ -99,6 +99,11 @@ enum Commands {
         #[command(subcommand)]
         command: RegistryCommands,
     },
+    /// Mises a jour signees (verification uniquement, aucune installation automatique)
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommands,
+    },
 }
 
 #[derive(Subcommand)]
@@ -123,6 +128,27 @@ enum RegistryCommands {
     Audit,
     /// Sauvegarde une cle de registre (rm .reg export)
     Export { key: String, out: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum UpdateCommands {
+    /// Verifie un manifeste signe et compare sa version a la version installee
+    Check {
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Cle publique Ed25519 base64 (sinon WINCLEAN_UPDATE_PUBLIC_KEY)
+        #[arg(long)]
+        public_key: Option<String>,
+    },
+    /// Verifie l'artefact telecharge (SHA-256) contre un manifeste signe
+    Verify {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        public_key: Option<String>,
+        #[arg(long)]
+        file: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -366,6 +392,46 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             RegistryCommands::Export { key, out } => {
                 let saved = winclean_registry::export_key(&key, &out)?;
                 println!("Sauvegarde registre : {}", saved.display());
+                Ok(())
+            }
+        },
+        Commands::Update { command } => match command {
+            UpdateCommands::Check {
+                manifest,
+                public_key,
+            } => {
+                let m = orch::load_verified_update_manifest(&manifest, public_key.as_deref())?;
+                let current = env!("CARGO_PKG_VERSION");
+                println!("Manifeste verifie (signature Ed25519 valide).");
+                println!("Version proposee : {} (canal {})", m.version, m.channel);
+                println!("Publiee le       : {}", m.published_at_utc);
+                println!("URL HTTPS        : {}", m.url);
+                println!("SHA-256          : {}", m.sha256);
+                if !m.notes.trim().is_empty() {
+                    println!("Notes            : {}", m.notes);
+                }
+                if winclean_core::update_is_newer(&m.version, current) {
+                    println!(
+                        "Mise a jour disponible : {current} -> {}. Telecharger l'artefact, verifier avec 'winclean update verify', puis installer manuellement.",
+                        m.version
+                    );
+                } else {
+                    println!("Aucune mise a jour : version installee {current}.");
+                }
+                Ok(())
+            }
+            UpdateCommands::Verify {
+                manifest,
+                public_key,
+                file,
+            } => {
+                let m = orch::load_verified_update_manifest(&manifest, public_key.as_deref())?;
+                orch::verify_update_artifact(&m, &file)?;
+                println!(
+                    "Artefact conforme au manifeste signe : {} (version {})",
+                    file.display(),
+                    m.version
+                );
                 Ok(())
             }
         },

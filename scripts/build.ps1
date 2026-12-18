@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Compile WinRepair Suite (release) et produit les empreintes SHA-256.
+  Compile winclean Suite (release) et produit les empreintes SHA-256 et le SBOM.
   Script de build uniquement : il ne contient aucune logique de reparation.
 #>
 param(
@@ -18,7 +18,7 @@ try {
     $sums = Join-Path $OutputDir "SHA256SUMS.txt"
     if (Test-Path $sums) { Remove-Item $sums }
 
-    $names = @("winrepair.exe", "winrepair-agent.exe", "winrepair-recovery.exe", "winrepair-ui.exe")
+    $names = @("winclean.exe", "winclean-agent.exe", "winclean-recovery.exe", "winclean-ui.exe")
     foreach ($n in $names) {
         $src = Join-Path "target\release" $n
         if (Test-Path $src) {
@@ -32,6 +32,7 @@ try {
     }
     Copy-Item README.md $OutputDir -Force
     Copy-Item LICENSE $OutputDir -Force
+    & (Join-Path $PSScriptRoot "sbom.ps1") -OutputPath (Join-Path $OutputDir "sbom.cdx.json")
 } finally {
     Pop-Location
 }

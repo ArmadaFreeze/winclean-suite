@@ -18,4 +18,6 @@ pub enum CoreError {
     InvalidArgument(String),
     #[error("source de reference invalide : {0}")]
     InvalidSource(String),
+    #[error("mise a jour invalide : {0}")]
+    InvalidUpdate(String),
 }

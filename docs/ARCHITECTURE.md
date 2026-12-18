@@ -1,7 +1,7 @@
 # Architecture technique
 
 Ce document decrit l'architecture de winclean Suite v0.1.0 et son alignement avec
-le cahier des charges (`docs/Cahier_des_charges_winclean_Suite_Rust.docx`).
+le cahier des charges (`docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md`).
 
 ## Vue d'ensemble
 
@@ -140,4 +140,10 @@ uniquement sur les anomalies reellement levees. HTML echappe (protection XSS).
 - CI : `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test --workspace`,
   build release x64, empreintes SHA-256.
 - Release : artefacts + `SHA256SUMS.txt` + notes generees.
+- SBOM CycloneDX genere via `cargo metadata` (`scripts/sbom.ps1`).
+- `cargo-deny` (`deny.toml`) : sources crates.io uniquement, licences en liste blanche.
+- Installateur WiX (`installer/winclean.wxs`), signe avec `signtool.exe` si les
+  secrets `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` sont definis.
+- `winclean update check` / `update verify` : manifeste signe Ed25519, URL HTTPS,
+  SHA-256 de l'artefact verifie. Voir `docs/UPDATES.md` et l'ADR 0006.
 - Aucune cle de signature ni secret dans le depot.

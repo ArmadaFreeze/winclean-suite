@@ -9,8 +9,10 @@ pub mod models;
 pub mod plan;
 pub mod policy;
 pub mod scan;
+pub mod update;
 
 pub use error::CoreError;
 pub use models::*;
 pub use plan::{build_plan, RepairPlan};
 pub use scan::ScanReport;
+pub use update::{is_newer as update_is_newer, UpdateManifest};

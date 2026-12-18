@@ -574,3 +574,52 @@ pub fn export_scan_html(report: &ScanReport, path: &Path) -> Result<(), CoreErro
     let bundle = ReportBundle::new(report.clone());
     bundle.write_html(path)
 }
+
+/// Charge un manifeste de mise a jour et verifie sa signature Ed25519.
+/// La cle publique vient de l'option `--public-key`, sinon de la variable
+/// d'environnement `WINCLEAN_UPDATE_PUBLIC_KEY`, sinon de la cle injectee au build.
+pub fn load_verified_update_manifest(
+    manifest_path: &Path,
+    public_key: Option<&str>,
+) -> Result<winclean_core::UpdateManifest, CoreError> {
+    let data = std::fs::read_to_string(manifest_path)?;
+    let manifest: winclean_core::UpdateManifest = serde_json::from_str(&data)?;
+    let key = resolve_update_public_key(public_key)?;
+    manifest.verify(&key)?;
+    Ok(manifest)
+}
+
+/// Resout la cle publique de verification des mises a jour.
+pub fn resolve_update_public_key(public_key: Option<&str>) -> Result<String, CoreError> {
+    if let Some(k) = public_key.map(str::trim).filter(|k| !k.is_empty()) {
+        return Ok(k.to_string());
+    }
+    if let Ok(k) = std::env::var("WINCLEAN_UPDATE_PUBLIC_KEY") {
+        if !k.trim().is_empty() {
+            return Ok(k);
+        }
+    }
+    winclean_core::update::DEFAULT_PUBLIC_KEY
+        .map(str::to_string)
+        .filter(|k| !k.trim().is_empty())
+        .ok_or_else(|| {
+            CoreError::PolicyViolation(
+                "cle publique de mise a jour absente : fournir --public-key, WINCLEAN_UPDATE_PUBLIC_KEY ou compiler avec WINCLEAN_UPDATE_PUBLIC_KEY".into(),
+            )
+        })
+}
+
+/// Verifie l'artefact telecharge (SHA-256) contre le manifeste signe.
+pub fn verify_update_artifact(
+    manifest: &winclean_core::UpdateManifest,
+    artifact: &Path,
+) -> Result<(), CoreError> {
+    let hash = winclean_reference::sha256_file(artifact)?;
+    if !hash.eq_ignore_ascii_case(&manifest.sha256) {
+        return Err(CoreError::InvalidUpdate(format!(
+            "empreinte SHA-256 de l'artefact non conforme (attendu {}, obtenu {})",
+            manifest.sha256, hash
+        )));
+    }
+    Ok(())
+}

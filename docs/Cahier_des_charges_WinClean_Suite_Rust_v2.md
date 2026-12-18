@@ -18,13 +18,12 @@
 - Kept same GitHub repo (winrepair-suite) since it was already created and configured
 
 ## État actuel
-- Workspace entièrement rewritten avec 8 crates (winclean-core, winclean-dism, winclean-drivers, winclean-reference, winclean-registry, winclean-report, winclean-transaction) + 4 apps (winclean-agent, winclean-cli, winclean-recovery, winclean-ui)
-- `cargo test --workspace`: all 46 tests pass (unit tests + CLI contract tests)
-- `cargo clippy --workspace --all-targets -- -D warnings`: exit 0
-- `cargo fmt --all -- --check`: OK
-- CI green on GitHub (latest run success: Build Windows x64 + Qualite)
-- All spec requirements from both Phase 0/1 and Phase 2 implemented
+- Workspace avec 8 crates (winclean-core, winclean-windows, winclean-dism, winclean-drivers, winclean-reference, winclean-registry, winclean-report, winclean-transaction) + 4 apps (winclean-agent, winclean-cli, winclean-recovery, winclean-ui)
+- Phase 2 ajoutée : SBOM CycloneDX via `cargo metadata` (`scripts/sbom.ps1`), `deny.toml` (cargo-deny), signature de code `signtool` dans la release, installateur WiX (`installer/winclean.wxs`), commandes `winclean update check` / `verify` (manifeste signé Ed25519)
+- Documentation Phase 2 : `docs/UPDATES.md`, ADR 0006
 - GitHub repo: https://github.com/ArmadaFreeze/winrepair-suite (main, public)
 
 ## Prochaine étape
-- No further action needed. Project is complete and pushed to GitHub.
+- Configurer les secrets `WINDOWS_CERTIFICATE` et `WINDOWS_CERTIFICATE_PASSWORD` sur GitHub pour activer la signature de code en release.
+- Configurer la clé publique de mise à jour (`WINCLEAN_UPDATE_PUBLIC_KEY`) au build et lors de la vérification.
+- Lancer les tests VM complets.
