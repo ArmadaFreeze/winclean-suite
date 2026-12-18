@@ -1,32 +1,35 @@
-# Politique de securite
+# Security Policy
 
-## Signaler une vulnérabilité / Report a vulnerability
+## Supported Versions
 
-Merci de ne pas ouvrir d'issue publique pour une faille de securite.
-Envoyer un rapport prive via GitHub Security Advisories :
-https://github.com/ArmadaFreeze/winclean-suite/security/advisories/new
+Use this table to get the supported long term support version of this project.
 
-Inclure si possible : version, etapes de reproduction, impact, correctif propose.
-Ne jamais joindre de cle BitLocker, mot de passe, jeton ou donnee personnelle.
-
-## Principes de securite du projet
-
-- Lecture seule par defaut : un scan ne modifie aucun fichier, pilote, service ni parametre.
-- Consentement explicite : aucune reparation ne demarre sans approbation du plan.
-- Sauvegarde avant modification : export des pilotes et cles de registre cibles.
-- Aucune suppression automatique de pilote, cle de registre inconnue ou donnee utilisateur.
-- Execution des outils Microsoft (DISM, SFC, PnPUtil, reg, manage-bde) avec des arguments
-  separes, sans shell ni concatenation.
-- Validation stricte de la source de reparation : edition, architecture, build, langue, signature.
-- Journal durable et possibilite de rollback declaree avant execution.
-- Pas de telemetrie. Les rapports restent locaux, sauf partage volontaire de l'utilisateur.
-
-## Versions supportees
-
-| Version | Support de securite |
+| Version | Supported          |
 |---------|--------------------|
-| 0.1.x   | oui (prototype de developpement) |
+| 0.1.x   | :white_check_mark: |
 
-## Signaler un bug fonctionnel
+## Reporting a Vulnerability
 
-Utiliser le modele de rapport de bug dans `.github/ISSUE_TEMPLATE/bug_report.yml`.
+Please report security-related issues via the [GitHub Security Advisory]
+format or by emailing [security@freebuff.com].
+
+We will acknowledge receipt of your report within 5 business days and will
+provide a status update within 10 business days.
+
+## Security Updates
+
+When a security vulnerability is confirmed, we will:
+
+1. Release a patch in the next minor version
+2. Credit the reporter in the release notes (unless requested otherwise)
+3. Backport the fix to supported versions
+
+## Preferred Languages
+
+- Rust code: `cargo deny` for dependency checking
+- Workflow security: code signing optional via WINREPAIR_CERT_BASE64
+
+## References
+
+- [cargo-deno](https://github.com/EmbarkStudios/cargo-deny) for license auditing
+- [GitHub Security Advisories](https://github.com/security/advisories)
