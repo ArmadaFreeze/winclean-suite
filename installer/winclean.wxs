@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+    Id="*"
+    Name="winclean Suite"
+    Language="1033"
+    Version="$(var.ProductVersion)"
+    Manufacturer="ArmadaFreeze"
+    UpgradeCode="D8AA5A49-9719-4FA0-8A89-3AFC19571750">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of winclean Suite is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <UIRef Id="WixUI_InstallDir" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="winclean Suite">
+          <Component Id="WincleanCli" Guid="*">
+            <File Id="WincleanCliExe" Source="$(var.SourceDir)\winclean.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="WincleanAgent" Guid="*">
+            <File Id="WincleanAgentExe" Source="$(var.SourceDir)\winclean-agent.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="WincleanRecovery" Guid="*">
+            <File Id="WincleanRecoveryExe" Source="$(var.SourceDir)\winclean-recovery.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="WincleanUi" Guid="*">
+            <File Id="WincleanUiExe" Source="$(var.SourceDir)\winclean-ui.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Complete" Title="winclean Suite" Level="1">
+      <ComponentRef Id="WincleanCli" />
+      <ComponentRef Id="WincleanAgent" />
+      <ComponentRef Id="WincleanRecovery" />
+      <ComponentRef Id="WincleanUi" />
+    </Feature>
+  </Product>
+</Wix>

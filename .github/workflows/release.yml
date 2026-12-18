@@ -6,11 +6,11 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build et publication de release
+  build:
+    name: Build and package release assets
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,21 +18,89 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Compilation release
         run: cargo build --workspace --release
+      - name: Installer WiX Toolset
+        shell: pwsh
+        run: |
+          choco install wixtoolset --version=3.14.1 --no-progress --yes
+          "$env:ProgramFiles(x86)\WiX Toolset v3.14\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Construire l'installeur MSI
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Le tag de release doit respecter vMAJOR.MINOR.PATCH."
+          }
+          $version = $Matches[1]
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          candle.exe -nologo "-dProductVersion=$version" "-dSourceDir=$((Resolve-Path target\release).Path)" installer\winclean.wxs -out dist\winclean.wixobj
+          light.exe -nologo -ext WixUIExtension -out "dist\winclean-$version-x64.msi" dist\winclean.wixobj
+      - name: Generer le SBOM Cargo
+        shell: pwsh
+        run: |
+          cargo metadata --format-version 1 --locked | Set-Content -Path dist\sbom.cargo-metadata.json -Encoding utf8
+          Copy-Item README.md dist\
+          Copy-Item LICENSE dist\
+      - name: Publier les artefacts non signes pour le job de signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: winclean-release-assets
+          path: dist/**
+
+  release:
+    name: Signer et publier la release
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Telecharger les artefacts a signer
+        uses: actions/download-artifact@v4
+        with:
+          name: winclean-release-assets
+          path: dist
+      - name: Signer les binaires et l'installeur
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINCLEAN_SIGNING_CERT_BASE64) -or
+              [string]::IsNullOrWhiteSpace($env:WINCLEAN_SIGNING_CERT_PASSWORD)) {
+            throw "Definir WINCLEAN_SIGNING_CERT_BASE64 et WINCLEAN_SIGNING_CERT_PASSWORD dans les secrets du depot."
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "winclean-signing.pfx"
+          try {
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINCLEAN_SIGNING_CERT_BASE64))
+            $password = ConvertTo-SecureString $env:WINCLEAN_SIGNING_CERT_PASSWORD -AsPlainText -Force
+            $certificate = Import-PfxCertificate -FilePath $certPath -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            if ($null -eq $certificate -or -not $certificate.HasPrivateKey) {
+              throw "Le certificat importe ne contient pas de cle privee."
+            }
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if ($null -eq $signtool) {
+              throw "signtool.exe est introuvable sur le runner."
+            }
+            $files = Get-ChildItem dist -File |
+              Where-Object { $_.Name -match '^(winclean|winclean-agent|winclean-recovery|winclean-ui)\.exe$|\.msi$' }
+            foreach ($file in $files) {
+              & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 $certificate.Thumbprint $file.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Echec de signature : $($file.Name)" }
+              & $signtool.FullName verify /pa /all $file.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Verification de signature en echec : $($file.Name)" }
+            }
+          }
+          finally {
+            Remove-Item $certPath -Force -ErrorAction SilentlyContinue
+          }
+        env:
+          WINCLEAN_SIGNING_CERT_BASE64: ${{ secrets.WINCLEAN_SIGNING_CERT_BASE64 }}
+          WINCLEAN_SIGNING_CERT_PASSWORD: ${{ secrets.WINCLEAN_SIGNING_CERT_PASSWORD }}
       - name: Assemblage et empreintes SHA-256
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $names = @('winclean.exe','winclean-agent.exe','winclean-recovery.exe','winclean-ui.exe')
-          foreach ($n in $names) {
-            $p = Join-Path target\release $n
-            if (Test-Path $p) {
-              Copy-Item $p dist\
-              $hash = (Get-FileHash $p -Algorithm SHA256).Hash.ToLower()
-              "$hash  $n" | Out-File -Append -Encoding ascii dist\SHA256SUMS.txt
-            }
+          $lines = Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            Sort-Object Name | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+              "$hash  $($_.Name)"
           }
-          Copy-Item README.md dist\
-          Copy-Item LICENSE dist\
+          $lines | Set-Content -Path dist\SHA256SUMS.txt -Encoding ascii
       - name: Publication
         uses: softprops/action-gh-release@v2
         with:

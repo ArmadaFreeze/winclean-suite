@@ -10,7 +10,7 @@
 
 winclean Suite identifie les corruptions et incoherences d'une installation Windows existante, propose un plan de reparation cible et execute uniquement les operations compatibles avec la conservation des donnees, des applications, des comptes et des parametres. Le langage principal est **Rust**, avec une interface native (egui/eframe), une CLI, un agent local et un binaire de recuperation hors ligne pour WinPE.
 
-> Statut : **prototype Phase 0/1 (v0.1.0)**. Le scan en lecture seule, la validation des sources, le plan de reparation, le journal transactionnel, les rapports JSON/HTML, l'audit registre, l'inventaire/export des pilotes, la CLI, l'agent local, le mode WinPE (decouverte + DISM hors ligne) et l'interface graphique sont implementes. L'installateur signe, la signature de code, les mises a jour signees, le SBOM et les tests VM completes relevent des phases suivantes (voir la feuille de route).
+> Statut : **prototype v0.1.0**. Les fonctionnalites principales Phase 0/1 sont implementees. La CI audite les dependances ; les releases produisent un SBOM Cargo, un MSI WiX et des binaires/installeur signes si les secrets de signature sont configures. La mise a jour signee depuis la CLI et les campagnes completes de tests VM restent a realiser.
 
 ### Promesse produit
 
@@ -78,6 +78,7 @@ cargo run -p winclean-ui --release
 - [Architecture](docs/ARCHITECTURE.md)
 - [Guide CLI](docs/CLI.md)
 - [Mode WinPE / recuperation](docs/WINPE.md)
+- [Build et releases signees](docs/RELEASE.md)
 - [Securite](SECURITY.md)
 - [Decisions d'architecture (ADR)](docs/adr/)
 - [Cahier des charges](docs/Cahier_des_charges_winclean_Suite_Rust.docx)
@@ -87,7 +88,7 @@ cargo run -p winclean-ui --release
 - Disques defaillants, pannes materiel, infections actives et sources absentes/incompatibles : hors perimetre.
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
-- Installateur signe, mises a jour signees et SBOM : phases ulterieures.
+- Les mises a jour signees ne sont pas activees : une cle publique de confiance et un format de manifeste de release doivent etre definis avant toute implementation.
 - L'interface graphique execute le scan dans le thread principal (prototype) ; la version finale utilisera des taches en arriere-plan.
 
 ### Licence
@@ -102,7 +103,7 @@ MIT - voir [LICENSE](LICENSE).
 
 winclean Suite detects corruption and inconsistencies in an existing Windows installation, proposes a targeted repair plan and runs only operations that preserve data, applications, accounts and settings. Main language: **Rust**, with a native UI (egui/eframe), a CLI, a local agent and an offline recovery binary for WinPE.
 
-> Status: **Phase 0/1 prototype (v0.1.0)**. Read-only scan, source validation, repair plan, durable transaction journal, JSON/HTML reports, registry audit, driver inventory/export, CLI, local agent, WinPE mode (discovery + offline DISM) and the GUI are implemented. Signed installer, code signing, signed updates, SBOM and full VM test campaigns belong to later phases.
+> Status: **v0.1.0 prototype**. Core Phase 0/1 features are implemented. CI audits dependencies; releases produce Cargo metadata SBOMs, a WiX MSI, and signed binaries/installer when signing secrets are configured. A signed CLI updater and full VM test campaigns remain to be implemented.
 
 ### Product promise
 
@@ -142,6 +143,7 @@ cargo run -p winclean-cli -- scan --drivers
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CLI.md](docs/CLI.md) and [docs/WINPE.md](docs/WINPE.md).
+Release signing setup is documented in [docs/RELEASE.md](docs/RELEASE.md).
 
 ### License
 

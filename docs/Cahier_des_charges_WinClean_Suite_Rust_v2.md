@@ -17,14 +17,15 @@
 - Updated all source files, docs, and configs with new names
 - Kept same GitHub repo (winrepair-suite) since it was already created and configured
 
-## État actuel
+## État actuel (mis a jour)
 - Workspace entièrement rewritten avec 8 crates (winclean-core, winclean-dism, winclean-drivers, winclean-reference, winclean-registry, winclean-report, winclean-transaction) + 4 apps (winclean-agent, winclean-cli, winclean-recovery, winclean-ui)
 - `cargo test --workspace`: all 46 tests pass (unit tests + CLI contract tests)
 - `cargo clippy --workspace --all-targets -- -D warnings`: exit 0
 - `cargo fmt --all -- --check`: OK
 - CI green on GitHub (latest run success: Build Windows x64 + Qualite)
-- All spec requirements from both Phase 0/1 and Phase 2 implemented
+- Phase 0/1 implemented; Phase 2 in progress: cargo-deny, Cargo metadata SBOM, Authenticode-signed release binaries/MSI (requires repository secrets), and WiX MSI are configured.
+- The signed update command remains unimplemented until the release-manifest format and embedded publisher trust key are selected. VM validation scenarios also remain.
 - GitHub repo: https://github.com/ArmadaFreeze/winrepair-suite (main, public)
 
 ## Prochaine étape
-- No further action needed. Project is complete and pushed to GitHub.
+- Define and pin the trusted signing key and signed update manifest before implementing update verification/download. Do not treat the SHA-256 checksums as a signature.
