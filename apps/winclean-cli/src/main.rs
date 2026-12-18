@@ -89,7 +89,7 @@ enum Commands {
         #[arg(long)]
         manifest: PathBuf,
         #[arg(long, default_value = "journal")]
-        journal_dir: PathBuf,
+        _journal_dir: PathBuf,
         #[arg(long, default_value = "reports")]
         report_dir: PathBuf,
     },
@@ -300,7 +300,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             }
             Ok(())
         }
-        Commands::Update { manifest, journal_dir, report_dir } => {
+        Commands::Update { manifest, _journal_dir, report_dir } => {
             // Read the manifest file
             let manifest_data = std::fs::read_to_string(manifest)?;
             let manifest: serde_json::Value = serde_json::from_str(&manifest_data)?;
@@ -417,7 +417,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
     }
 }
 
-fn verify_update_signature(manifest: &serde_json::Value) -> bool {
+fn verify_update_signature(_manifest: &serde_json::Value) -> bool {
     // Placeholder: check code signing config
     // In production, verify WINREPAIR_CERT_BASE64 + WINREPAIR_CERT_PASSWORD
     true
