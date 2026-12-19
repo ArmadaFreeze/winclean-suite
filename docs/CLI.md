@@ -3,6 +3,12 @@
 Toutes les operations de diagnostic sont en lecture seule. L'execution d'un plan
 exige le drapeau `--approve` et une console administrateur.
 
+Les chemins de fichiers et de dossiers fournis a la CLI sont resolus en chemins
+locaux absolus avant tout acces, creation de dossier ou execution. Les chemins
+UNC, d'appareil et les traversees (`..`) sont refuses. Le dossier de rapports de
+`repair` est valide avant toute action afin qu'aucune reparation ne soit lancee
+si le rapport ne peut pas etre ecrit.
+
 ## Commandes
 
 ### `winclean info [--json]`
