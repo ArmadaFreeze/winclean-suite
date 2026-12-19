@@ -22,6 +22,11 @@ enum Screen {
     Rapport,
 }
 
+struct ExecutionOutcome {
+    bundle: ReportBundle,
+    log: Vec<String>,
+}
+
 #[allow(non_camel_case_types)]
 struct wincleanApp {
     screen: Screen,
@@ -36,6 +41,7 @@ struct wincleanApp {
     status: String,
     log: Vec<String>,
     scan_rx: Option<std::sync::mpsc::Receiver<Result<ScanReport, winclean_core::CoreError>>>,
+    exec_rx: Option<std::sync::mpsc::Receiver<Result<ExecutionOutcome, winclean_core::CoreError>>>,
 }
 
 impl wincleanApp {
@@ -53,6 +59,7 @@ impl wincleanApp {
             status: "Pret. Le scan est en lecture seule et ne modifie rien.".into(),
             log: Vec::new(),
             scan_rx: None,
+            exec_rx: None,
         }
     }
 
@@ -104,7 +111,10 @@ impl wincleanApp {
         }
     }
 
-    fn execute(&mut self) {
+    fn start_execution(&mut self) {
+        if self.busy {
+            return;
+        }
         let Some(plan) = self.plan.clone() else {
             return;
         };
@@ -116,35 +126,68 @@ impl wincleanApp {
             return;
         };
         self.busy = true;
-        self.status = "Execution du plan approuve...".into();
-        let backup = PathBuf::from("backups");
-        let journal = PathBuf::from("journal");
-        match orch::execute_plan(&plan, true, &backup, &journal) {
-            Ok(mut bundle) => {
+        self.status = "Execution du plan approuve en arriere-plan...".into();
+        self.log.clear();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.exec_rx = Some(receiver);
+        std::thread::spawn(move || {
+            let result = (|| -> Result<ExecutionOutcome, winclean_core::CoreError> {
+                let backup = PathBuf::from("backups");
+                let journal = PathBuf::from("journal");
+                let mut bundle = orch::execute_plan(&plan, true, &backup, &journal)?;
                 if bundle.after.is_none() {
                     bundle.after = Some(report);
                 }
                 let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
-                let _ = std::fs::create_dir_all("reports");
                 let json = PathBuf::from(format!("reports/winclean-rapport-{stamp}.json"));
                 let html = PathBuf::from(format!("reports/winclean-rapport-{stamp}.html"));
-                let s = bundle.summarize();
-                self.log.push(format!("Rapport JSON : {}", json.display()));
-                self.log.push(format!("Rapport HTML : {}", html.display()));
-                let _ = bundle.write_json(&json);
-                let _ = bundle.write_html(&html);
+                let mut log = vec![
+                    format!("Rapport JSON : {}", json.display()),
+                    format!("Rapport HTML : {}", html.display()),
+                ];
+                if let Err(error) = bundle.write_json(&json) {
+                    log.push(format!("Avertissement : rapport JSON non ecrit : {error}"));
+                }
+                if let Err(error) = bundle.write_html(&html) {
+                    log.push(format!("Avertissement : rapport HTML non ecrit : {error}"));
+                }
+                Ok(ExecutionOutcome { bundle, log })
+            })();
+            let _ = sender.send(result);
+        });
+    }
+
+    fn poll_execution(&mut self, ctx: &egui::Context) {
+        let Some(receiver) = self.exec_rx.as_ref() else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(Ok(outcome)) => {
+                self.exec_rx = None;
+                self.busy = false;
+                let s = outcome.bundle.summarize();
                 self.status = format!(
                     "Execution terminee : {} reussie(s), {} echec(s). Taux constate : {:.1} %.",
                     s.actions_succeeded, s.actions_failed, s.repair_rate_percent
                 );
-                self.bundle = Some(bundle);
+                self.log = outcome.log;
+                self.bundle = Some(outcome.bundle);
                 self.screen = Screen::Rapport;
             }
-            Err(e) => {
-                self.status = format!("Execution refusee ou echouee : {e}");
+            Ok(Err(error)) => {
+                self.exec_rx = None;
+                self.busy = false;
+                self.status = format!("Execution refusee ou echouee : {error}");
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.exec_rx = None;
+                self.busy = false;
+                self.status = "L'execution en arriere-plan s'est arretee sans resultat.".into();
             }
         }
-        self.busy = false;
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -353,7 +396,7 @@ impl wincleanApp {
                 )
                 .clicked()
             {
-                self.execute();
+                self.start_execution();
             }
             if ui.button("Retour aux resultats").clicked() {
                 self.screen = Screen::Resultats;
@@ -428,6 +471,7 @@ impl wincleanApp {
 impl eframe::App for wincleanApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_scan(ctx);
+        self.poll_execution(ctx);
         egui::TopBottomPanel::top("nav").show(ctx, |ui| {
             ui.add_space(4.0);
             self.nav(ui);
