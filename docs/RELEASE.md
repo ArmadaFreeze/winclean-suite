@@ -28,6 +28,6 @@ La commande `winclean update verify` accepte un manifeste local, compare son
 SHA-256 a l'artefact telecharge hors ligne et exige sur Windows une signature
 Authenticode valide correspondant a l'empreinte d'editeur fournie. Elle ne lance
 aucune installation et ne telecharge aucun fichier automatiquement.
-`winclean update download` telecharge explicitement deux URL HTTPS puis verifie
-l'artefact avant toute installation. `winclean update install --approve` re-verifie
+`winclean update download --approve` exige un consentement explicite avant de
+telecharger deux URL HTTPS, puis verifie l'artefact avant toute installation. `winclean update install --approve` re-verifie
 le manifeste et la signature avant de lancer `msiexec /i` avec `/norestart`.
