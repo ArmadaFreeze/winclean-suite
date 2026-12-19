@@ -18,14 +18,15 @@
 - Kept same GitHub repo (winrepair-suite) since it was already created and configured
 
 ## État actuel (mis a jour)
-- Workspace entièrement rewritten avec 8 crates (winclean-core, winclean-dism, winclean-drivers, winclean-reference, winclean-registry, winclean-report, winclean-transaction) + 4 apps (winclean-agent, winclean-cli, winclean-recovery, winclean-ui)
-- `cargo test --workspace`: all 46 tests pass (unit tests + CLI contract tests)
-- `cargo clippy --workspace --all-targets -- -D warnings`: exit 0
-- `cargo fmt --all -- --check`: OK
-- CI green on GitHub (latest run success: Build Windows x64 + Qualite)
-- Phase 0/1 implemented; Phase 2 in progress: cargo-deny, Cargo metadata SBOM, Authenticode-signed release binaries/MSI (requires repository secrets), and WiX MSI are configured.
-- Signed update verification, HTTPS download, explicit approved MSI installation, and the VM read-only campaign runner are implemented. Hardware/VM execution and acceptance remain.
+- Workspace Rust avec 8 crates (winclean-core, winclean-dism, winclean-drivers, winclean-reference, winclean-registry, winclean-report, winclean-transaction) + 4 apps (winclean-agent, winclean-cli, winclean-recovery, winclean-ui)
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` et `cargo test --workspace` passent en CI
+- CI de `main` verte : audit cargo-deny, qualite, build Windows x64, build Windows ARM64
+- Phase 0/1 et Phase 2 configurees : SBOM via `cargo metadata`, `cargo-deny`, signature Authenticode dans le workflow de release, MSI WiX, mises a jour signees
+- Mises a jour signees : ancre d'empreinte d'editeur integree au binaire (non remplacable par `--publisher-thumbprint`), `--approve` obligatoire pour `update download` et `update install`, telechargement HTTPS avec redirections controlees, chemins locaux valides
+- Chemins locaux et sources verifies : sauvegarde, journal, sources WinPE, manifeste de source avec SHA-256 optionnel
+- Agent local documente (`docs/AGENT.md`) avec liste blanche de taches
+- Campagnes VM/materiel controlees et signature release avec un vrai certificat restent a executer
 - GitHub repo: https://github.com/ArmadaFreeze/winrepair-suite (main, public)
 
 ## Prochaine étape
-- Continue with the signed update end-to-end: keep an explicit publisher thumbprint trust anchor in the client and add explicit download/installer approval. Do not treat SHA-256 checksums as a signature.
+- Executer les campagnes VM/materiel controlees (`tests/vm-scenarios`) et verifier une release signee avec un certificat reel. Ne jamais traiter un SHA-256 comme une signature.
