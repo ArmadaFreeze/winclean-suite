@@ -115,13 +115,20 @@ fn validate_repair_target(
         )));
     }
 
-    if bitlocker.is_some_and(|state| state == "verrouille") {
-        return Err(CoreError::PolicyViolation(format!(
+    // Politique fail-closed : seul un etat BitLocker confirme (non chiffre ou
+    // chiffre mais deverrouille) autorise l'ecriture hors ligne.
+    match bitlocker {
+        Some("non chiffre") | Some("chiffre (deverrouille dans WinPE)") => Ok(()),
+        Some("verrouille") => Err(CoreError::PolicyViolation(format!(
             "volume {drive} BitLocker verrouille : deverrouillage manuel requis"
-        )));
+        ))),
+        Some(state) => Err(CoreError::PolicyViolation(format!(
+            "etat BitLocker de {drive} non confirme ({state}) : reparation refusee par prudence"
+        ))),
+        None => Err(CoreError::PolicyViolation(format!(
+            "etat BitLocker de {drive} indetermine (manage-bde indisponible ou en echec) : reparation refusee par prudence"
+        ))),
     }
-
-    Ok(())
 }
 
 /// Interroge manage-bde en lecture seule et classe l'etat.
@@ -514,6 +521,9 @@ Lock Status:          Unlocked
         std::fs::write(system32.join("SYSTEM"), b"test").unwrap();
 
         assert!(validate_repair_target("D:", &windows, Some("verrouille")).is_err());
+        assert!(validate_repair_target("D:", &windows, None).is_err());
+        assert!(validate_repair_target("D:", &windows, Some("etat indetermine")).is_err());
+        assert!(validate_repair_target("D:", &windows, Some("inconnu")).is_err());
         assert!(validate_repair_target("D:", &windows, Some("non chiffre")).is_ok());
         assert!(
             validate_repair_target("D:", &windows, Some("chiffre (deverrouille dans WinPE)"))
