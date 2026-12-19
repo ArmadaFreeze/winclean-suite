@@ -25,15 +25,16 @@ Sur une VM Windows avec `winclean.exe` compile dans `target\release`, lancer :
 powershell -ExecutionPolicy Bypass -File tests\vm-scenarios\run.ps1 -IsoPath E:\Windows.iso
 ```
 
-`-IsoPath` est obligatoire et doit designer un fichier existant : l'empreinte
-SHA-256 de l'ISO est toujours enregistree dans les metadonnees de la campagne.
-Le runner execute `info`, `scan --drivers`, `plan` et, si fourni, `sources verify`.
-Il ne cree, ne restaure ni n'execute aucune reparation. Les sorties brutes sont
-traitees dans un repertoire temporaire unique puis supprimees ; seuls les JSON UTF-8
-sans BOM anonymises, le rapport HTML regenere et les metadonnees de campagne restent
-dans `tests\vm-scenarios\reports`. Le runner masque les chemins du dossier Windows,
-les profils utilisateurs et les identifiants locaux connus. Inspecter les rapports
-avant partage : l'anonymisation automatisee ne remplace pas une verification humaine.
+`-IsoPath` est obligatoire, doit designer un fichier existant avec l'extension
+`.iso`, et son empreinte SHA-256 est toujours enregistree dans les metadonnees de
+la campagne. Le runner execute `info`, `scan --drivers`, `plan` et, si fourni,
+`sources verify`. Il ne cree, ne restaure ni n'execute aucune reparation. Les sorties
+brutes sont traitees dans un repertoire temporaire unique puis supprimees ; seuls les
+JSON UTF-8 sans BOM anonymises, le rapport HTML regenere et les metadonnees de
+campagne restent dans `tests\vm-scenarios\reports`. Le runner masque les chemins du
+dossier Windows, les profils utilisateurs et les identifiants locaux connus.
+Inspecter les rapports avant partage : l'anonymisation automatisee ne remplace pas
+une verification humaine.
 
 Les campagnes DISM/SFC, WinPE, BitLocker et materiel restent des campagnes controlees
 et manuelles, avec snapshot ou backup avant reprise.
