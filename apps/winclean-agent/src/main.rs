@@ -291,6 +291,34 @@ fn valid_export_destination(dest: &Path) -> bool {
 mod tests {
     use super::*;
 
+    fn job(id: &str, requester: &str) -> Job {
+        Job {
+            id: id.into(),
+            kind: JobKind::SystemInfo,
+            requester: requester.into(),
+            created_at_utc: "2026-01-15T10:00:00Z".into(),
+            params: serde_json::Value::Null,
+        }
+    }
+
+    #[test]
+    fn validate_job_accepts_simple_identifier() {
+        assert!(validate_job(&job("job-2026-0001", "operateur")).is_ok());
+    }
+
+    #[test]
+    fn validate_job_rejects_unsafe_identifiers() {
+        let too_long = "x".repeat(65);
+        for bad in ["", "../escape", "a/b", "a\\b", "a.b", too_long.as_str()] {
+            assert!(validate_job(&job(bad, "operateur")).is_err(), "id: {bad}");
+        }
+    }
+
+    #[test]
+    fn validate_job_rejects_blank_requester() {
+        assert!(validate_job(&job("job-1", "   ")).is_err());
+    }
+
     #[test]
     fn export_destination_rejects_unc_traversal_and_relative_paths() {
         assert!(valid_export_destination(Path::new(r"C:\backups\drivers")));

@@ -82,6 +82,7 @@ cargo run -p winclean-ui --release
 - [Securite](SECURITY.md)
 - [Decisions d'architecture (ADR)](docs/adr/)
 - [Mises a jour signees](docs/UPDATES.md)
+- [Agent local](docs/AGENT.md)
 - [Cahier des charges](docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md)
 
 ### Limites connues de la v0.1.0
@@ -145,6 +146,7 @@ cargo run -p winclean-cli -- scan --drivers
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CLI.md](docs/CLI.md) and [docs/WINPE.md](docs/WINPE.md).
 Release signing setup is documented in [docs/RELEASE.md](docs/RELEASE.md).
+The local agent job format is documented in [docs/AGENT.md](docs/AGENT.md).
 
 ### License
 
