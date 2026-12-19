@@ -416,6 +416,8 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 artifact,
                 publisher_thumbprint,
             } => {
+                let manifest = orch::resolve_local_path(&manifest, "du manifeste")?;
+                let artifact = orch::resolve_local_path(&artifact, "de l'artefact")?;
                 let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
                 let publisher_thumbprint = resolve_publisher_thumbprint(
                     EMBEDDED_PUBLISHER_THUMBPRINT,
@@ -444,6 +446,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 }
                 winclean_reference::validate_https_url(&manifest_url)?;
                 winclean_reference::validate_https_url(&artifact_url)?;
+                let out = orch::resolve_local_path(&out, "de telechargement")?;
                 std::fs::create_dir_all(&out)?;
                 let manifest_path = out.join("update-manifest.json");
                 winclean_reference::download_https_file(&manifest_url, &manifest_path)?;
@@ -483,6 +486,8 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                             .into(),
                     ));
                 }
+                let manifest = orch::resolve_local_path(&manifest, "du manifeste")?;
+                let artifact = orch::resolve_local_path(&artifact, "de l'artefact")?;
                 let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
                 let publisher_thumbprint = resolve_publisher_thumbprint(
                     EMBEDDED_PUBLISHER_THUMBPRINT,

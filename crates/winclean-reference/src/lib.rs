@@ -44,28 +44,63 @@ pub struct UpdateManifest {
 impl UpdateManifest {
     pub fn load(path: &Path) -> Result<Self, CoreError> {
         let data = std::fs::read_to_string(path)?;
-        let manifest: UpdateManifest = serde_json::from_str(&data)?;
+        let mut manifest: UpdateManifest = serde_json::from_str(&data)?;
         if manifest.schema_version != 1 {
             return Err(CoreError::InvalidArgument(format!(
                 "schema de manifeste de mise a jour non pris en charge : {}",
                 manifest.schema_version
             )));
         }
-        if manifest.version.is_empty()
-            || manifest.artifact.name.is_empty()
-            || manifest.artifact.sha256.len() != 64
-            || !manifest
-                .artifact
-                .sha256
-                .chars()
-                .all(|c| c.is_ascii_digit() || c.is_ascii_hexdigit())
+        if manifest.version.trim().is_empty()
+            || manifest.version.trim() != manifest.version
+            || !valid_artifact_name(&manifest.artifact.name)
+            || !valid_sha256(&manifest.artifact.sha256)
+            || !valid_published_at(&manifest.published_at_utc)
         {
             return Err(CoreError::InvalidArgument(
-                "manifeste de mise a jour incomplet".into(),
+                "manifeste de mise a jour incomplet ou invalide".into(),
             ));
         }
+        manifest.publisher_thumbprint = normalized_thumbprint(&manifest.publisher_thumbprint)
+            .map_err(|_| {
+                CoreError::InvalidArgument(
+                    "empreinte d'editeur invalide dans le manifeste : 40 caracteres hexadecimaux attendus"
+                        .into(),
+                )
+            })?;
         Ok(manifest)
     }
+}
+
+fn valid_published_at(value: &str) -> bool {
+    chrono::DateTime::parse_from_rfc3339(value).is_ok()
+}
+
+fn valid_artifact_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > 255
+        || name.trim() != name
+        || name == "."
+        || name == ".."
+        || name.ends_with('.')
+        || name.chars().any(|c| {
+            c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        })
+    {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$" | "CONIN$" | "CONOUT$"
+    ) || (stem.len() == 4
+        && (stem.starts_with("COM") || stem.starts_with("LPT"))
+        && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+    !reserved
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,29 +114,76 @@ pub struct UpdateVerification {
     pub publisher_thumbprint: String,
 }
 
-/// Refuse les URL non HTTPS pour le telechargement des mises a jour.
+/// Refuse les URL non HTTPS et les formes ambigues pour le telechargement des mises a jour.
 pub fn validate_https_url(url: &str) -> Result<(), CoreError> {
+    let invalid = || CoreError::InvalidArgument("URL de mise a jour HTTPS requise".into());
     if url.trim() != url
-        || url.chars().any(char::is_whitespace)
-        || !url.to_ascii_lowercase().starts_with("https://")
         || url.len() <= "https://".len()
-        || url.contains('#')
+        || url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\\' || c == '#')
+        || !url.as_bytes()[.."https://".len()].eq_ignore_ascii_case(b"https://")
     {
-        return Err(CoreError::InvalidArgument(
-            "URL de mise a jour HTTPS requise".into(),
-        ));
+        return Err(invalid());
     }
 
-    let authority = &url["https://".len()..]
-        .split('/')
-        .next()
-        .unwrap_or_default();
+    let after_scheme = &url["https://".len()..];
+    let authority = after_scheme.split(['/', '?']).next().unwrap_or_default();
     if authority.is_empty() || authority.contains('@') {
-        return Err(CoreError::InvalidArgument(
-            "URL de mise a jour HTTPS requise".into(),
-        ));
+        return Err(invalid());
+    }
+
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some((ipv6, suffix)) = rest.split_once(']') else {
+            return Err(invalid());
+        };
+        if ipv6.is_empty()
+            || !ipv6
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || matches!(c, ':' | '.'))
+        {
+            return Err(invalid());
+        }
+        if !suffix.is_empty() {
+            let Some(port) = suffix.strip_prefix(':') else {
+                return Err(invalid());
+            };
+            if !valid_url_port(port) {
+                return Err(invalid());
+            }
+        }
+    } else {
+        let host = match authority.rsplit_once(':') {
+            Some((host, port)) => {
+                if !valid_url_port(port) {
+                    return Err(invalid());
+                }
+                host
+            }
+            None => authority,
+        };
+        if host.is_empty()
+            || host.len() > 253
+            || host.ends_with('.')
+            || host.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            })
+        {
+            return Err(invalid());
+        }
     }
     Ok(())
+}
+
+fn valid_url_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.len() <= 5
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().map(|value| value != 0).unwrap_or(false)
 }
 
 /// Telecharge un fichier via PowerShell sur Windows, avec redirections HTTPS controlees.
@@ -652,13 +734,44 @@ mod tests {
 
     #[test]
     fn update_download_requires_https() {
-        assert!(validate_https_url("https://example.com/update.msi").is_ok());
-        assert!(validate_https_url("https://example.com/update.msi?token=abc").is_ok());
-        assert!(validate_https_url("http://example.com/update.msi").is_err());
-        assert!(validate_https_url("https://").is_err());
-        assert!(validate_https_url("https://user@example.com/update.msi").is_err());
-        assert!(validate_https_url("https://example.com/update.msi#fragment").is_err());
-        assert!(validate_https_url("https://example.com/a b").is_err());
+        for valid in [
+            "https://example.com/update.msi",
+            "https://example.com/update.msi?token=abc",
+            "HTTPS://EXAMPLE.COM/update.msi",
+            "https://example.com:8443/update.msi",
+            "https://[::1]:8443/update.msi",
+            "https://example.com/update?email=a@b",
+        ] {
+            assert!(validate_https_url(valid).is_ok(), "URL refusee : {valid}");
+        }
+        for invalid in [
+            "http://example.com/update.msi",
+            "https://",
+            "https://user@example.com/update.msi",
+            "https://example.com@evil.com/update.msi",
+            "https://example.com/update.msi#fragment",
+            "https://example.com/a b",
+            "https://example.com\\evil.com/update.msi",
+            "https://example.com/\\evil.com/update.msi",
+            "https://example.com\\@evil.com/update.msi",
+            "https://example.com:0/update.msi",
+            "https://example.com:65536/update.msi",
+            "https://example.com:abc/update.msi",
+            "https://example.com:/update.msi",
+            "https://-example.com/update.msi",
+            "https://example..com/update.msi",
+            "https://example.com./update.msi",
+            "https://[::1/update.msi",
+            "https://[gg::1]/update.msi",
+            "https://example.com/update\0.msi",
+            "https://example.com/update\n.msi",
+            "https:///update.msi",
+        ] {
+            assert!(
+                validate_https_url(invalid).is_err(),
+                "URL acceptee a tort : {invalid:?}"
+            );
+        }
     }
 
     #[test]
@@ -834,7 +947,75 @@ mod tests {
         assert_eq!(manifest.schema_version, 1);
         assert_eq!(manifest.version, "0.2.0");
         assert_eq!(manifest.artifact.name, "winclean-0.2.0-x64.msi");
+        assert_eq!(
+            manifest.publisher_thumbprint,
+            "0123456789ABCDEF0123456789ABCDEF01234567"
+        );
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn update_manifest_rejects_unsafe_names_and_metadata() {
+        for (label, artifact_name) in [
+            ("empty", ""),
+            ("parent", ".."),
+            ("path", "../evil.msi"),
+            ("separator", "sub/evil.msi"),
+            ("backslash", r"sub\evil.msi"),
+            ("colon", "C:evil.msi"),
+            ("reserved", "CON.msi"),
+            ("reserved-com", "COM1.msi"),
+            ("trailing-dot", "evil.msi."),
+            ("leading-space", " evil.msi"),
+            ("control", "evil\u{7}.msi"),
+        ] {
+            let manifest = serde_json::json!({
+                "schema_version": 1,
+                "version": "0.2.0",
+                "published_at_utc": "2026-12-18T00:00:00Z",
+                "artifact": {
+                    "name": artifact_name,
+                    "sha256": "0".repeat(64)
+                },
+                "publisher_thumbprint": "0123456789abcdef0123456789abcdef01234567"
+            });
+            let path = write_manifest(label, &manifest.to_string());
+            assert!(
+                UpdateManifest::load(&path).is_err(),
+                "nom d'artefact accepte a tort : {artifact_name:?}"
+            );
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
+
+        for (label, published_at, thumbprint) in [
+            (
+                "bad-date",
+                "pas-une-date",
+                "0123456789abcdef0123456789abcdef01234567",
+            ),
+            (
+                "bad-thumbprint",
+                "2026-12-18T00:00:00Z",
+                "pas-une-empreinte",
+            ),
+        ] {
+            let manifest = serde_json::json!({
+                "schema_version": 1,
+                "version": "0.2.0",
+                "published_at_utc": published_at,
+                "artifact": {
+                    "name": "winclean-0.2.0-x64.msi",
+                    "sha256": "0".repeat(64)
+                },
+                "publisher_thumbprint": thumbprint
+            });
+            let path = write_manifest(label, &manifest.to_string());
+            assert!(
+                UpdateManifest::load(&path).is_err(),
+                "cas accepte : {label}"
+            );
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
     }
 
     #[test]

@@ -18,8 +18,11 @@ verifie cryptographiquement.
 }
 ```
 
-Champs refuses : schema different de 1, version vide, nom d'artefact vide,
-SHA-256 qui n'est pas exactement 64 caracteres hexadecimaux.
+Champs refuses : schema different de 1, version vide ou entouree d'espaces,
+horodatage `published_at_utc` qui n'est pas au format RFC 3339, nom d'artefact
+qui n'est pas un simple nom de fichier (separateurs, `..`, caracteres reserves
+Windows ou nom de peripherique), SHA-256 qui n'est pas exactement 64 caracteres
+hexadecimaux, empreinte d'editeur qui n'est pas 40 caracteres hexadecimaux.
 
 ## Verification
 
@@ -30,6 +33,9 @@ winclean update verify --manifest update.json --artifact winclean-0.2.0-x64.msi 
 # Ou via l'ancre compilee dans le binaire de release
 winclean update verify --manifest update.json --artifact winclean-0.2.0-x64.msi
 ```
+
+Le manifeste et l'artefact doivent etre des fichiers locaux (les chemins relatifs
+sont resolus depuis le dossier courant ; UNC, appareils et traversee refuses).
 
 Controles effectues :
 
@@ -45,10 +51,13 @@ winclean update download --manifest-url https://exemple/update.json \
   --artifact-url https://exemple/winclean-0.2.0-x64.msi --out telechargements --approve
 ```
 
-Les deux URL doivent utiliser HTTPS. `--approve` est obligatoire avant toute
-connexion ou creation de dossier. Le manifeste est telecharge et valide avant
-l'artefact ; le nom d'artefact ne peut pas contenir de separateur de dossier.
-Cette commande ne lance aucune installation.
+Les deux URL doivent utiliser HTTPS, sans identifiants integres, sans antislash,
+sans caractere de controle, avec un hote et un port valides. `--approve` est
+obligatoire avant toute connexion ou creation de dossier. Le dossier de sortie
+est resolu en chemin local absolu ; UNC, appareils et traversee sont refuses.
+Le manifeste est telecharge et valide avant l'artefact ; le nom d'artefact ne
+peut pas contenir de separateur de dossier. Cette commande ne lance aucune
+installation.
 
 ## Installation approuvee
 
@@ -59,7 +68,8 @@ winclean update install --manifest telechargements/update-manifest.json \
 
 L'installation re-verifie le manifeste, le SHA-256 et la signature Authenticode,
 refuse toute extension autre que `.msi`, puis lance `msiexec /i <msi> /norestart`.
-Sans `--approve`, l'installation est refusee.
+Le manifeste et l'artefact doivent etre des fichiers locaux. Sans `--approve`,
+l'installation est refusee.
 
 ## Ancre d'editeur
 
