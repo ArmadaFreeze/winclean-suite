@@ -24,9 +24,12 @@ winclean-recovery            (menu interactif)
 ```
 
 La reparation hors ligne refuse tout volume sans dossier Windows accessible,
-tout volume verrouille par BitLocker et toute commande sans `--approve`.
-Le deverrouillage reste une operation utilisateur manuelle via `manage-bde`;
-aucune cle ou mot de passe n'est accepte par le binaire.
+tout volume verrouille par BitLocker, tout etat BitLocker indetermine
+(`manage-bde` indisponible, en echec ou sortie non reconnue) et toute commande
+sans `--approve`. Seuls un volume non chiffre ou un volume chiffre confirme
+deverrouille dans WinPE sont acceptes. Le deverrouillage reste une operation
+utilisateur manuelle via `manage-bde` ; aucune cle ou mot de passe n'est accepte
+par le binaire.
 
 Lorsqu'une source est fournie, elle doit etre un fichier absolu existant
 (`E:\sources\install.wim`). Une source relative, un dossier ou un chemin absent
