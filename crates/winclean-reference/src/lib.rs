@@ -749,7 +749,25 @@ mod tests {
             ))
             .to_string_lossy()
             .to_string();
+        let _ = std::fs::remove_file(&s.path);
         assert!(ensure_repair_source(&system(), &s).is_err());
+    }
+
+    #[test]
+    fn existing_repair_source_without_sha256_is_accepted() {
+        let root =
+            std::env::temp_dir().join(format!("winclean-existing-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("install.wim");
+        std::fs::write(&file, b"source test").unwrap();
+
+        let mut s = source();
+        s.sha256 = None;
+        s.path = file.to_string_lossy().to_string();
+        assert!(ensure_repair_source(&system(), &s).is_ok());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
