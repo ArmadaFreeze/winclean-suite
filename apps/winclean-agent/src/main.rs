@@ -77,17 +77,35 @@ struct JobResult {
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
-        AgentCommands::Status { state_dir } => status(&state_dir),
+        AgentCommands::Status { state_dir } => {
+            resolve_state_dir(&state_dir).and_then(|dir| status(&dir))
+        }
         AgentCommands::Run {
             state_dir,
             once,
             poll_seconds,
-        } => run(&state_dir, once, poll_seconds),
+        } => resolve_state_dir(&state_dir).and_then(|dir| run(&dir, once, poll_seconds)),
     };
     if let Err(e) = result {
         eprintln!("Erreur agent : {e}");
         std::process::exit(1);
     }
+}
+
+/// Resout le dossier d'etat en chemin local absolu (UNC, appareils et traversee refuses).
+fn resolve_state_dir(state_dir: &Path) -> Result<PathBuf, CoreError> {
+    if state_dir.as_os_str().is_empty() {
+        return Err(CoreError::InvalidArgument(
+            "le dossier d'etat ne peut pas etre vide".into(),
+        ));
+    }
+    let resolved = if state_dir.is_absolute() {
+        state_dir.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(state_dir)
+    };
+    winclean_core::exec::validate_local_path(&resolved)?;
+    Ok(resolved)
 }
 
 fn ensure_dirs(state_dir: &Path) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
@@ -167,8 +185,29 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
     }
 }
 
+fn is_reserved_windows_device_name(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$") {
+        return true;
+    }
+    upper.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && matches!(upper.as_bytes()[3], b'1'..=b'9')
+}
+
 fn validate_job(job: &Job) -> Result<(), CoreError> {
-    if job.id.is_empty() || job.id.len() > 64 || job.id.contains(['/', '\\', '.']) {
+    // L'identifiant sert de nom de fichier (resultats, done) : liste blanche stricte
+    // pour empecher toute sortie du dossier d'etat (ex. prefixe de lecteur `C:`),
+    // les separateurs, espaces, controles et noms de peripheriques Windows
+    // (`CON`, `NUL`, `COM1`...).
+    if job.id.is_empty()
+        || job.id.len() > 64
+        || !job
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        || is_reserved_windows_device_name(&job.id)
+    {
         return Err(CoreError::InvalidArgument(
             "identifiant de tache invalide".into(),
         ));
@@ -304,19 +343,53 @@ mod tests {
     #[test]
     fn validate_job_accepts_simple_identifier() {
         assert!(validate_job(&job("job-2026-0001", "operateur")).is_ok());
+        assert!(validate_job(&job("export-pilotes", "operateur")).is_ok());
+        assert!(validate_job(&job("A_b-9", "operateur")).is_ok());
     }
 
     #[test]
     fn validate_job_rejects_unsafe_identifiers() {
         let too_long = "x".repeat(65);
-        for bad in ["", "../escape", "a/b", "a\\b", "a.b", too_long.as_str()] {
-            assert!(validate_job(&job(bad, "operateur")).is_err(), "id: {bad}");
+        for bad in [
+            "",
+            "../escape",
+            "a/b",
+            "a\\b",
+            "a.b",
+            "C:evil",
+            "c:job",
+            "a:b",
+            "job id",
+            "job\n",
+            "tache-é",
+            "CON",
+            "con",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM1",
+            "LPT9",
+            too_long.as_str(),
+        ] {
+            assert!(validate_job(&job(bad, "operateur")).is_err(), "id: {bad:?}");
         }
     }
 
     #[test]
     fn validate_job_rejects_blank_requester() {
         assert!(validate_job(&job("job-1", "   ")).is_err());
+    }
+
+    #[test]
+    fn state_dir_is_resolved_locally_and_rejects_unsafe_paths() {
+        let resolved = resolve_state_dir(Path::new("agent-state")).unwrap();
+        assert!(resolved.is_absolute());
+        assert!(resolved.ends_with("agent-state"));
+
+        assert!(resolve_state_dir(Path::new("")).is_err());
+        assert!(resolve_state_dir(Path::new(r"\\server\share\Agent")).is_err());
+        assert!(resolve_state_dir(Path::new(r"C:\agent\..\Windows")).is_err());
+        assert!(resolve_state_dir(Path::new(r"..\agent")).is_err());
     }
 
     #[test]
