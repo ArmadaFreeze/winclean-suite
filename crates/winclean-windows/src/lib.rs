@@ -13,6 +13,17 @@ pub enum Hive {
     CurrentUser,
 }
 
+/// Normalise les noms d'architecture Windows pour les manifestes et rapports.
+/// Les manifestes utilisent `x64` / `ARM64`, tandis que Rust expose `x86_64` / `aarch64`.
+pub fn normalize_architecture(arch: &str) -> String {
+    match arch.trim().to_ascii_lowercase().as_str() {
+        "x64" | "x86_64" | "x86-64" | "amd64" => "x64".to_string(),
+        "arm64" | "aarch64" => "ARM64".to_string(),
+        "x86" | "i386" | "i686" => "x86".to_string(),
+        other => other.to_string(),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VolumeInfo {
     pub mount_point: String,
@@ -39,7 +50,11 @@ mod imp {
         RegCloseKey, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
         KEY_READ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
     };
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use windows_sys::Win32::System::SystemInformation::{
+        GetNativeSystemInfo, GlobalMemoryStatusEx, MEMORYSTATUSEX, PROCESSOR_ARCHITECTURE_AMD64,
+        PROCESSOR_ARCHITECTURE_ARM, PROCESSOR_ARCHITECTURE_ARM64, PROCESSOR_ARCHITECTURE_INTEL,
+        SYSTEM_INFO,
+    };
     use windows_sys::Win32::UI::Shell::IsUserAnAdmin;
 
     pub fn to_wide(text: &str) -> Vec<u16> {
@@ -177,6 +192,20 @@ mod imp {
         }
     }
 
+    /// Architecture native du systeme (et non celle du processus, y compris sous WOW64/emulation).
+    pub fn os_architecture() -> String {
+        let mut info: SYSTEM_INFO = unsafe { std::mem::zeroed() };
+        unsafe { GetNativeSystemInfo(&mut info) };
+        let arch = unsafe { info.Anonymous.Anonymous.wProcessorArchitecture };
+        match arch {
+            PROCESSOR_ARCHITECTURE_AMD64 => "x64".to_string(),
+            PROCESSOR_ARCHITECTURE_ARM64 => "ARM64".to_string(),
+            PROCESSOR_ARCHITECTURE_ARM => "ARM".to_string(),
+            PROCESSOR_ARCHITECTURE_INTEL => "x86".to_string(),
+            other => format!("ARCH-{other}"),
+        }
+    }
+
     pub fn is_admin() -> bool {
         unsafe { IsUserAnAdmin() != 0 }
     }
@@ -254,6 +283,9 @@ mod imp {
     pub fn reg_key_exists(_hive: Hive, _subkey: &str) -> bool {
         false
     }
+    pub fn os_architecture() -> String {
+        super::normalize_architecture(std::env::consts::ARCH)
+    }
     pub fn is_admin() -> bool {
         false
     }
@@ -303,7 +335,7 @@ pub fn collect_system_info() -> SystemInfo {
     ) || reg_key_exists(
         Hive::LocalMachine,
         "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending",
-    ) || read_reg_string(
+    ) || read_reg_multi_string(
         Hive::LocalMachine,
         "SYSTEM\\CurrentControlSet\\Control\\Session Manager",
         "PendingFileRenameOperations",
@@ -316,7 +348,7 @@ pub fn collect_system_info() -> SystemInfo {
         display_version,
         build,
         ubr,
-        architecture: std::env::consts::ARCH.to_string(),
+        architecture: os_architecture(),
         language,
         windows_dir,
         system_drive,
@@ -354,5 +386,15 @@ mod tests {
         assert_eq!(language_from_hex("040C"), "fr-FR");
         assert_eq!(language_from_hex("0409"), "en-US");
         assert_eq!(language_from_hex("9999"), "LCID-9999");
+    }
+
+    #[test]
+    fn normalizes_architecture_aliases() {
+        assert_eq!(normalize_architecture("x86_64"), "x64");
+        assert_eq!(normalize_architecture("AMD64"), "x64");
+        assert_eq!(normalize_architecture("x64"), "x64");
+        assert_eq!(normalize_architecture("aarch64"), "ARM64");
+        assert_eq!(normalize_architecture("arm64"), "ARM64");
+        assert_eq!(normalize_architecture("x86"), "x86");
     }
 }

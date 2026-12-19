@@ -384,6 +384,15 @@ fn norm(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
+fn norm_architecture(s: &str) -> String {
+    match norm(s).as_str() {
+        "x64" | "x86_64" | "x86-64" | "amd64" => "x64".to_string(),
+        "arm64" | "aarch64" => "arm64".to_string(),
+        "x86" | "i386" | "i686" => "x86".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// Compare l'empreinte de la source au systeme cible.
 pub fn validate_source(target: &SystemInfo, source: &SourceFingerprint) -> SourceCompatibility {
     let mut reject = Vec::new();
@@ -395,7 +404,7 @@ pub fn validate_source(target: &SystemInfo, source: &SourceFingerprint) -> Sourc
     if !source.signature_verified {
         reject.push("signature de la source non verifiee".to_string());
     }
-    if norm(&source.architecture) != norm(&target.architecture) {
+    if norm_architecture(&source.architecture) != norm_architecture(&target.architecture) {
         reject.push(format!(
             "architecture incompatible : source {} / systeme {}",
             source.architecture, target.architecture
@@ -558,6 +567,32 @@ mod tests {
         ));
         assert!(!verdict.can_repair());
         assert!(verdict.can_diagnose());
+    }
+
+    #[test]
+    fn architecture_aliases_are_compatible() {
+        let mut amd64_source = source();
+        amd64_source.architecture = "x86_64".into();
+        assert_eq!(
+            validate_source(&system(), &amd64_source),
+            SourceCompatibility::Compatible
+        );
+
+        let mut arm_target = system();
+        arm_target.architecture = "ARM64".into();
+        let mut arm_source = source();
+        arm_source.architecture = "aarch64".into();
+        assert_eq!(
+            validate_source(&arm_target, &arm_source),
+            SourceCompatibility::Compatible
+        );
+
+        let mut x86_target = system();
+        x86_target.architecture = "x86".into();
+        assert!(matches!(
+            validate_source(&x86_target, &source()),
+            SourceCompatibility::Rejected { .. }
+        ));
     }
 
     #[test]
