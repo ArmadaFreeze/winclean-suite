@@ -160,7 +160,7 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
             match process_job(state_dir, &job_path, &results) {
                 Ok(id) => {
                     let dest = done.join(format!("{id}.json"));
-                    let _ = fs::rename(&job_path, &dest);
+                    move_job_file(&job_path, &dest)?;
                     processed += 1;
                 }
                 Err(e) => {
@@ -169,11 +169,11 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
                         &format!("tache refusee {} : {e}", job_path.display()),
                     );
                     let rejected = state_dir.join("rejected");
-                    let _ = fs::create_dir_all(&rejected);
-                    let _ = fs::rename(
-                        &job_path,
-                        rejected.join(job_path.file_name().unwrap_or_default()),
-                    );
+                    fs::create_dir_all(&rejected)?;
+                    let file_name = job_path.file_name().ok_or_else(|| {
+                        CoreError::InvalidArgument("nom de fichier de tache absent".into())
+                    })?;
+                    move_job_file(&job_path, &rejected.join(file_name))?;
                 }
             }
         }
@@ -183,6 +183,20 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
         }
         thread::sleep(Duration::from_secs(poll_seconds.max(1)));
     }
+}
+
+fn move_job_file(source: &Path, destination: &Path) -> Result<(), CoreError> {
+    fs::rename(source, destination).map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "impossible de deplacer la tache {} vers {} : {error}",
+                source.display(),
+                destination.display()
+            ),
+        )
+        .into()
+    })
 }
 
 fn is_reserved_windows_device_name(name: &str) -> bool {
@@ -222,6 +236,14 @@ fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<
     let data = fs::read_to_string(job_path)?;
     let job: Job = serde_json::from_str(&data)?;
     validate_job(&job)?;
+
+    let result_path = results_dir.join(format!("{}.result.json", job.id));
+    if result_path.exists() {
+        return Err(CoreError::PolicyViolation(format!(
+            "un resultat existe deja pour la tache {} ; execution refusee",
+            job.id
+        )));
+    }
 
     let result = match &job.kind {
         JobKind::SystemInfo => {
@@ -300,10 +322,7 @@ fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<
         }
     };
 
-    fs::write(
-        results_dir.join(format!("{}.result.json", job.id)),
-        serde_json::to_string_pretty(&result)?,
-    )?;
+    fs::write(&result_path, serde_json::to_string_pretty(&result)?)?;
     log_line(
         state_dir,
         &format!("tache {} traitee : {}", job.id, result.summary),
@@ -338,6 +357,15 @@ mod tests {
             created_at_utc: "2026-01-15T10:00:00Z".into(),
             params: serde_json::Value::Null,
         }
+    }
+
+    fn temp_state_dir(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "winclean-agent-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&path);
+        path
     }
 
     #[test]
@@ -398,12 +426,43 @@ mod tests {
         assert!(!valid_export_destination(Path::new(
             r"\\server\share\drivers"
         )));
-        assert!(!valid_export_destination(Path::new(
-            "//server/share/drivers"
-        )));
-        assert!(!valid_export_destination(Path::new(
-            r"C:\backups\..\Windows"
-        )));
+        assert!(!valid_export_destination(Path::new("//server/share/drivers")));
+        assert!(!valid_export_destination(Path::new(r"C:\backups\..\Windows")));
         assert!(!valid_export_destination(Path::new("drivers")));
+    }
+
+    #[test]
+    fn failed_move_of_completed_job_is_reported_without_reexecution() {
+        let state_dir = temp_state_dir("completed-move");
+        let (queue, results, done) = ensure_dirs(&state_dir).unwrap();
+        let job_path = queue.join("task.json");
+        fs::write(&job_path, serde_json::to_string(&job("task-1", "operator")).unwrap()).unwrap();
+        fs::create_dir(done.join("task-1.json")).unwrap();
+
+        let first_run = run(&state_dir, true, 0);
+        assert!(first_run.is_err());
+        assert!(job_path.exists());
+        let result_path = results.join("task-1.result.json");
+        let original_result = fs::read_to_string(&result_path).unwrap();
+
+        fs::remove_dir_all(done.join("task-1.json")).unwrap();
+        assert!(run(&state_dir, true, 0).is_ok());
+        assert_eq!(fs::read_to_string(&result_path).unwrap(), original_result);
+        assert!(state_dir.join("rejected").join("task.json").exists());
+        fs::remove_dir_all(&state_dir).unwrap();
+    }
+
+    #[test]
+    fn failed_move_of_rejected_job_is_reported() {
+        let state_dir = temp_state_dir("rejected-move");
+        let (queue, _, _) = ensure_dirs(&state_dir).unwrap();
+        let job_path = queue.join("invalid.json");
+        fs::write(&job_path, "not valid JSON").unwrap();
+        let rejected_path = state_dir.join("rejected").join("invalid.json");
+        fs::create_dir_all(&rejected_path).unwrap();
+
+        assert!(run(&state_dir, true, 0).is_err());
+        assert!(job_path.exists());
+        fs::remove_dir_all(&state_dir).unwrap();
     }
 }
