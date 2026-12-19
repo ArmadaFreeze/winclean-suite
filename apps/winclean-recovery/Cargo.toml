@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "winclean Recovery : binaire autonome pour WinPE (hors ligne, sans WebView2)"
 repository.workspace = true
+publish = false
 
 [dependencies]
 chrono.workspace = true

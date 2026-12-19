@@ -1,8 +1,20 @@
+[graph]
+# WinClean Suite ne cible que Windows (x64 et ARM64). Les dependances
+# specifiques a Linux/Unix (zbus, accesskit_unix, quick-xml, ...) ne sont pas
+# embarquees dans les binaires livres et ne doivent pas bloquer l'audit.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+]
+
 [advisories]
-vulnerability = "deny"
 unmaintained = "all"
 yanked = "deny"
-notice = "warn"
+ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste est une dependance transitive d'accesskit_windows via eframe ; aucune mise a niveau sure n'est disponible, crate limite a l'accessibilite de l'interface." },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser est une dependance transitive d'ab_glyph/epaint ; aucune mise a niveau sure n'est disponible, il ne parse que les polices embarquees dans l'application." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono est utilise pour les horodatages UTC locaux ; migration vers time/jiff planifiee, aucune vulnerabilite connue a ce jour." },
+]
 
 [bans]
 multiple-versions = "warn"
@@ -15,10 +27,13 @@ allow = [
     "Apache-2.0",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "BSL-1.0",
     "ISC",
     "MIT",
+    "OFL-1.1",
     "Unicode-3.0",
     "Zlib",
+    "LicenseRef-UFL-1.0",
 ]
 
 [sources]

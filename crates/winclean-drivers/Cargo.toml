@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "Inventaire, export et protection des packages de pilotes via PnPUtil"
 repository.workspace = true
+publish = false
 
 [dependencies]
 serde.workspace = true

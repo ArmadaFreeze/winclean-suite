@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "Journal durable, checkpoints, transactions et suivi de rollback"
 repository.workspace = true
+publish = false
 
 [dependencies]
 chrono.workspace = true

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "Adaptateur DISM / SFC / CBS avec execution sure des outils Microsoft"
 repository.workspace = true
+publish = false
 
 [dependencies]
 serde.workspace = true
