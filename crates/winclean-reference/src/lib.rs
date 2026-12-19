@@ -544,4 +544,68 @@ mod tests {
         assert!(UpdateManifest::load(&path).is_err());
         let _ = std::fs::remove_dir_all(root);
     }
+
+    fn write_manifest(name: &str, content: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "winclean-update-manifest-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("update-manifest.json");
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+
+    #[test]
+    fn update_manifest_load_accepts_valid_manifest() {
+        let path = write_manifest(
+            "valid",
+            r#"{"schema_version":1,"version":"0.2.0","published_at_utc":"2026-12-18T00:00:00Z","artifact":{"name":"winclean-0.2.0-x64.msi","sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"publisher_thumbprint":"0123456789abcdef0123456789abcdef01234567"}"#,
+        );
+        let manifest = UpdateManifest::load(&path).expect("manifeste valide");
+        assert_eq!(manifest.schema_version, 1);
+        assert_eq!(manifest.version, "0.2.0");
+        assert_eq!(manifest.artifact.name, "winclean-0.2.0-x64.msi");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn update_manifest_load_rejects_bad_sha256() {
+        let short = write_manifest(
+            "short-sha",
+            r#"{"schema_version":1,"version":"0.2.0","published_at_utc":"2026-12-18T00:00:00Z","artifact":{"name":"winclean-0.2.0-x64.msi","sha256":"abcd"},"publisher_thumbprint":"0123456789abcdef0123456789abcdef01234567"}"#,
+        );
+        assert!(UpdateManifest::load(&short).is_err());
+        let _ = std::fs::remove_dir_all(short.parent().unwrap());
+
+        let non_hex = write_manifest(
+            "non-hex-sha",
+            r#"{"schema_version":1,"version":"0.2.0","published_at_utc":"2026-12-18T00:00:00Z","artifact":{"name":"winclean-0.2.0-x64.msi","sha256":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"},"publisher_thumbprint":"0123456789abcdef0123456789abcdef01234567"}"#,
+        );
+        assert!(UpdateManifest::load(&non_hex).is_err());
+        let _ = std::fs::remove_dir_all(non_hex.parent().unwrap());
+    }
+
+    #[test]
+    fn update_verify_rejects_thumbprint_mismatch_before_reading_artifact() {
+        let manifest = UpdateManifest {
+            schema_version: 1,
+            version: "0.2.0".into(),
+            published_at_utc: "2026-12-18T00:00:00Z".into(),
+            artifact: UpdateArtifact {
+                name: "winclean-0.2.0-x64.msi".into(),
+                sha256: "0".repeat(64),
+            },
+            publisher_thumbprint: "0123456789abcdef0123456789abcdef01234567".into(),
+        };
+        let missing = std::path::Path::new("artifact-absent.msi");
+        let error = verify_update_artifact(
+            &manifest,
+            missing,
+            "ffffffffffffffffffffffffffffffffffffffff",
+        )
+        .expect_err("empreinte differente refusee");
+        assert!(matches!(error, CoreError::InvalidSource(_)));
+    }
 }
