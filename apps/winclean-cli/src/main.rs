@@ -167,6 +167,9 @@ enum UpdateCommands {
         artifact_url: String,
         #[arg(long)]
         out: PathBuf,
+        /// Consentement explicite pour telecharger et verifier les artefacts demandes
+        #[arg(long)]
+        approve: bool,
         #[arg(long)]
         publisher_thumbprint: Option<String>,
     },
@@ -430,8 +433,15 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 manifest_url,
                 artifact_url,
                 out,
+                approve,
                 publisher_thumbprint,
             } => {
+                if !approve {
+                    return Err(CoreError::PolicyViolation(
+                        "telechargement de mise a jour refuse : utiliser --approve apres verification des URL"
+                            .into(),
+                    ));
+                }
                 winclean_reference::validate_https_url(&manifest_url)?;
                 winclean_reference::validate_https_url(&artifact_url)?;
                 std::fs::create_dir_all(&out)?;
