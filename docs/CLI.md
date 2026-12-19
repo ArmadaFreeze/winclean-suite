@@ -76,21 +76,21 @@ Liste les transactions : id, statut, date, nombre d'etapes, capacite de rollback
 Marque les transactions restees `Running` comme `Interrupted` et indique les etapes
 deja effectuees avant reprise manuelle.
 
-### `winclean sources verify --manifest <fichier.json>`
+### `winclean sources verify <fichier.json>`
 
 Compare un manifeste de source au systeme courant et affiche `compatible`,
 `diagnostic_only` ou `rejected` avec les raisons.
 
-### `winclean sources hash --file <image.iso|wim>`
+### `winclean sources hash <image.iso|wim>`
 
 Calcule le SHA-256 d'une image (lecture seule, par blocs de 1 Mio).
 
-### `winclean drivers list` / `winclean drivers export --dest <dossier absolu>`
+### `winclean drivers list` / `winclean drivers export <dossier absolu>`
 
 Liste les packages de pilotes avec leur categorie de protection, ou les exporte
 vers un dossier absolu verifie.
 
-### `winclean registry audit` / `winclean registry export --key <cle> --out <fichier.reg>`
+### `winclean registry audit` / `winclean registry export <cle> <fichier.reg>`
 
 Audit des regles documentees + inventaire des ruches ; export/sauvegarde d'une cle.
 
