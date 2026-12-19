@@ -63,8 +63,9 @@ jobs:
         shell: pwsh
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WINCLEAN_SIGNING_CERT_BASE64) -or
-              [string]::IsNullOrWhiteSpace($env:WINCLEAN_SIGNING_CERT_PASSWORD)) {
-            throw "Definir WINCLEAN_SIGNING_CERT_BASE64 et WINCLEAN_SIGNING_CERT_PASSWORD dans les secrets du depot."
+              [string]::IsNullOrWhiteSpace($env:WINCLEAN_SIGNING_CERT_PASSWORD) -or
+              [string]::IsNullOrWhiteSpace($env:WINCLEAN_PUBLISHER_THUMBPRINT)) {
+            throw "Definir WINCLEAN_SIGNING_CERT_BASE64, WINCLEAN_SIGNING_CERT_PASSWORD et WINCLEAN_PUBLISHER_THUMBPRINT dans les secrets du depot."
           }
           $certPath = Join-Path $env:RUNNER_TEMP "winclean-signing.pfx"
           try {
@@ -73,6 +74,10 @@ jobs:
             $certificate = Import-PfxCertificate -FilePath $certPath -CertStoreLocation Cert:\CurrentUser\My -Password $password
             if ($null -eq $certificate -or -not $certificate.HasPrivateKey) {
               throw "Le certificat importe ne contient pas de cle privee."
+            }
+            if (-not [string]::IsNullOrWhiteSpace($env:WINCLEAN_PUBLISHER_THUMBPRINT) -and
+                $env:WINCLEAN_PUBLISHER_THUMBPRINT.Trim().ToUpperInvariant() -ne $certificate.Thumbprint) {
+              throw "WINCLEAN_PUBLISHER_THUMBPRINT ne correspond pas au certificat signe."
             }
             $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
               Sort-Object FullName -Descending | Select-Object -First 1
@@ -96,6 +101,7 @@ jobs:
         env:
           WINCLEAN_SIGNING_CERT_BASE64: ${{ secrets.WINCLEAN_SIGNING_CERT_BASE64 }}
           WINCLEAN_SIGNING_CERT_PASSWORD: ${{ secrets.WINCLEAN_SIGNING_CERT_PASSWORD }}
+          WINCLEAN_PUBLISHER_THUMBPRINT: ${{ secrets.WINCLEAN_PUBLISHER_THUMBPRINT }}
       - name: Assemblage et empreintes SHA-256
         shell: pwsh
         run: |

@@ -107,6 +107,18 @@ Verifie une mise a jour locale avant installation :
 L'option `--publisher-thumbprint` peut etre omise si le binaire a ete compile avec
 la variable `WINCLEAN_PUBLISHER_THUMBPRINT`, ce qui fournit l'ancre integree a la release.
 
+### `winclean update download --manifest-url <URL HTTPS> --artifact-url <URL HTTPS> --out <dossier>`
+
+Telecharge explicitement dans un dossier local le manifeste puis l'artefact, puis
+effectue les memes controles SHA-256 et Authenticode. Les URL doivent utiliser HTTPS.
+Cette commande ne lance aucune installation.
+
+### `winclean update install --manifest <manifest.json> --artifact <artefact.msi> --approve`
+
+Verifie une seconde fois le manifeste, le SHA-256 et la signature Authenticode,
+refuse toute extension autre que `.msi`, puis lance `msiexec /i ... /norestart`.
+Sans `--approve`, l'installation est refusee.
+
 La commande ne telecharge ni n'installe automatiquement l'artefact.
 
 ## Codes de sortie

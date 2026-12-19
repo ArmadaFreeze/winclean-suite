@@ -79,6 +79,107 @@ pub struct UpdateVerification {
     pub publisher_thumbprint: String,
 }
 
+/// Refuse les URL non HTTPS pour le telechargement des mises a jour.
+pub fn validate_https_url(url: &str) -> Result<(), CoreError> {
+    if url.trim() != url
+        || url.chars().any(char::is_whitespace)
+        || !url.to_ascii_lowercase().starts_with("https://")
+        || url.len() <= "https://".len()
+    {
+        return Err(CoreError::InvalidArgument(
+            "URL de mise a jour HTTPS requise".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Telecharge un fichier via PowerShell sur Windows, apres validation HTTPS par l'appelant.
+pub fn download_https_file(url: &str, destination: &Path) -> Result<(), CoreError> {
+    validate_https_url(url)?;
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        let output = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Invoke-WebRequest -Uri $env:WINCLEAN_UPDATE_URL -OutFile $env:WINCLEAN_UPDATE_DEST -MaximumRedirection 10",
+            ])
+            .env("WINCLEAN_UPDATE_URL", url)
+            .env("WINCLEAN_UPDATE_DEST", destination)
+            .output()
+            .map_err(|e| {
+                CoreError::InvalidArgument(format!(
+                    "impossible de telecharger la mise a jour : {e}"
+                ))
+            })?;
+        if !output.status.success() {
+            return Err(CoreError::InvalidArgument(
+                "telechargement HTTPS de la mise a jour echoue".into(),
+            ));
+        }
+        if !destination.is_file() {
+            return Err(CoreError::InvalidArgument(
+                "telechargement termine sans fichier destine".into(),
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (url, destination);
+        Err(CoreError::InvalidArgument(
+            "le telechargement de mise a jour est disponible uniquement sur Windows".into(),
+        ))
+    }
+}
+
+/// Lance l'installation MSI uniquement apres verification externe du manifeste et de la signature.
+pub fn install_msi(msi: &Path) -> Result<(), CoreError> {
+    if !msi
+        .extension()
+        .and_then(|v| v.to_str())
+        .is_some_and(|v| v.eq_ignore_ascii_case("msi"))
+    {
+        return Err(CoreError::InvalidArgument(
+            "installation autorisee uniquement pour un fichier MSI".into(),
+        ));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        let output = Command::new("msiexec.exe")
+            .arg("/i")
+            .arg(msi)
+            .arg("/norestart")
+            .output()
+            .map_err(|e| CoreError::InvalidArgument(format!("impossible de lancer MSI: {e}")))?;
+        match output.status.code() {
+            Some(0) => Ok(()),
+            Some(3010) => Ok(()),
+            Some(code) => Err(CoreError::InvalidArgument(format!(
+                "installation MSI echouee avec le code {code}"
+            ))),
+            None => Err(CoreError::InvalidArgument(
+                "installation MSI interrompue".into(),
+            )),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = msi;
+        Err(CoreError::InvalidArgument(
+            "l'installation MSI est disponible uniquement sur Windows".into(),
+        ))
+    }
+}
+
 fn normalized_thumbprint(value: &str) -> Result<String, CoreError> {
     let thumbprint: String = value.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     if thumbprint.len() != 40
@@ -418,6 +519,14 @@ mod tests {
     fn update_thumbprint_requires_valid_sha1_format() {
         assert!(normalized_thumbprint("0123456789abcdef0123456789abcdef01234567").is_ok());
         assert!(normalized_thumbprint("short").is_err());
+    }
+
+    #[test]
+    fn update_download_requires_https() {
+        assert!(validate_https_url("https://example.com/update.msi").is_ok());
+        assert!(validate_https_url("http://example.com/update.msi").is_err());
+        assert!(validate_https_url("https://").is_err());
+        assert!(validate_https_url("https://example.com/a b").is_err());
     }
 
     #[test]

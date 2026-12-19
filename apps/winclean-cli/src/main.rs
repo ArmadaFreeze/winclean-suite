@@ -128,6 +128,28 @@ enum UpdateCommands {
         #[arg(long)]
         publisher_thumbprint: Option<String>,
     },
+    /// Telecharge explicitement le manifeste et l'artefact, puis les verifie
+    Download {
+        #[arg(long)]
+        manifest_url: String,
+        #[arg(long)]
+        artifact_url: String,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        publisher_thumbprint: Option<String>,
+    },
+    /// Installe un MSI apres verification Authenticode et consentement explicite
+    Install {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        artifact: PathBuf,
+        #[arg(long)]
+        publisher_thumbprint: Option<String>,
+        #[arg(long)]
+        approve: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -375,6 +397,87 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                     &publisher_thumbprint,
                 )?;
                 println!("{}", serde_json::to_string_pretty(&verification)?);
+                Ok(())
+            }
+            UpdateCommands::Download {
+                manifest_url,
+                artifact_url,
+                out,
+                publisher_thumbprint,
+            } => {
+                winclean_reference::validate_https_url(&manifest_url)?;
+                winclean_reference::validate_https_url(&artifact_url)?;
+                std::fs::create_dir_all(&out)?;
+                let manifest_path = out.join("update-manifest.json");
+                winclean_reference::download_https_file(&manifest_url, &manifest_path)?;
+                let manifest = winclean_reference::UpdateManifest::load(&manifest_path)?;
+                let artifact_name = std::path::Path::new(&manifest.artifact.name);
+                if artifact_name.file_name() != Some(artifact_name.as_os_str())
+                    || manifest.artifact.name.contains(['/', '\\'])
+                {
+                    return Err(CoreError::InvalidArgument(
+                        "nom d'artefact de mise a jour invalide".into(),
+                    ));
+                }
+                let artifact_path = out.join(&manifest.artifact.name);
+                winclean_reference::download_https_file(&artifact_url, &artifact_path)?;
+                let publisher_thumbprint = publisher_thumbprint
+                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
+                    .ok_or_else(|| {
+                        CoreError::InvalidArgument(
+                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
+                                .into(),
+                        )
+                    })?;
+                let verification = winclean_reference::verify_update_artifact(
+                    &manifest,
+                    &artifact_path,
+                    &publisher_thumbprint,
+                )?;
+                println!("{}", serde_json::to_string_pretty(&verification)?);
+                println!("Artefact telecharge : {}", artifact_path.display());
+                Ok(())
+            }
+            UpdateCommands::Install {
+                manifest,
+                artifact,
+                publisher_thumbprint,
+                approve,
+            } => {
+                if !approve {
+                    return Err(CoreError::PolicyViolation(
+                        "installation de mise a jour refusee : utiliser --approve apres verification"
+                            .into(),
+                    ));
+                }
+                let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
+                let publisher_thumbprint = publisher_thumbprint
+                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
+                    .ok_or_else(|| {
+                        CoreError::InvalidArgument(
+                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
+                                .into(),
+                        )
+                    })?;
+                let verification = winclean_reference::verify_update_artifact(
+                    &manifest,
+                    &artifact,
+                    &publisher_thumbprint,
+                )?;
+                if !artifact
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|v| v.eq_ignore_ascii_case("msi"))
+                {
+                    return Err(CoreError::InvalidArgument(
+                        "installation autorisee uniquement pour un fichier MSI".into(),
+                    ));
+                }
+                winclean_reference::install_msi(&artifact)?;
+                println!(
+                    "Installation du MSI {} {} lancee.",
+                    verification.artifact_name, verification.version
+                );
                 Ok(())
             }
         },

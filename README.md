@@ -10,7 +10,7 @@
 
 winclean Suite identifie les corruptions et incoherences d'une installation Windows existante, propose un plan de reparation cible et execute uniquement les operations compatibles avec la conservation des donnees, des applications, des comptes et des parametres. Le langage principal est **Rust**, avec une interface native (egui/eframe), une CLI, un agent local et un binaire de recuperation hors ligne pour WinPE.
 
-> Statut : **prototype v0.1.0**. Les fonctionnalites principales Phase 0/1 sont implementees. La CI audite les dependances ; les releases produisent un SBOM Cargo, un MSI WiX et des binaires/installeur signes si les secrets de signature sont configures. La mise a jour signee depuis la CLI et les campagnes completes de tests VM restent a realiser.
+> Statut : **prototype v0.1.0**. Les fonctionnalites principales Phase 0/1 sont implementees. La CI audite les dependances ; les releases produisent un SBOM Cargo, un MSI WiX et des binaires/installeur signes si les secrets de signature sont configures. La CLI peut verifier, telecharger explicitement et installer apres approbation une mise a jour Authenticode. Les campagnes completes de tests VM restent a realiser.
 
 ### Promesse produit
 
@@ -88,7 +88,7 @@ cargo run -p winclean-ui --release
 - Disques defaillants, pannes materiel, infections actives et sources absentes/incompatibles : hors perimetre.
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
-- Les mises a jour disposent d'une commande de verification locale Authenticode ; le telechargement et l'installation automatique restent hors perimetre.
+- Les mises a jour disposent de commandes locales de verification, telechargement HTTPS et installation MSI approuvee par `--approve`.
 - L'interface graphique execute le scan dans le thread principal (prototype) ; la version finale utilisera des taches en arriere-plan.
 
 ### Licence
@@ -103,7 +103,7 @@ MIT - voir [LICENSE](LICENSE).
 
 winclean Suite detects corruption and inconsistencies in an existing Windows installation, proposes a targeted repair plan and runs only operations that preserve data, applications, accounts and settings. Main language: **Rust**, with a native UI (egui/eframe), a CLI, a local agent and an offline recovery binary for WinPE.
 
-> Status: **v0.1.0 prototype**. Core Phase 0/1 features are implemented. CI audits dependencies; releases produce Cargo metadata SBOMs, a WiX MSI, and signed binaries/installer when signing secrets are configured. A signed CLI updater and full VM test campaigns remain to be implemented.
+> Status: **v0.1.0 prototype**. Core Phase 0/1 features are implemented. CI audits dependencies; releases produce Cargo metadata SBOMs, a WiX MSI, and signed binaries/installer when signing secrets are configured. The CLI can verify, explicitly download and install an Authenticode update with approval. Full VM test campaigns remain to be implemented.
 
 ### Product promise
 
