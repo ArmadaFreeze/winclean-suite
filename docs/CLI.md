@@ -101,11 +101,13 @@ Verifie une mise a jour locale avant installation :
 - valide le manifeste JSON de schema v1 ;
 - compare l'empreinte SHA-256 de l'artefact ;
 - sur Windows, exige une signature Authenticode valide ;
-- exige que l'empreinte du signataire corresponde a celle de l'editeur accepte ;
+- exige que l'empreinte du signataire corresponde a celle de l'editeur acceptee ;
 - refuse toute divergence entre le manifeste et l'empreinte configuree.
 
 L'option `--publisher-thumbprint` peut etre omise si le binaire a ete compile avec
-la variable `WINCLEAN_PUBLISHER_THUMBPRINT`, ce qui fournit l'ancre integree a la release.
+la variable `WINCLEAN_PUBLISHER_THUMBPRINT`, qui fournit l'ancre integree a la
+release. Lorsqu'une ancre est integree, fournir une empreinte sur la ligne de
+commande ne peut pas la remplacer : toute valeur differente est refusee.
 
 ### `winclean update download --manifest-url <URL HTTPS> --artifact-url <URL HTTPS> --out <dossier>`
 

@@ -13,6 +13,38 @@ use winclean_windows::collect_system_info;
 
 const EMBEDDED_PUBLISHER_THUMBPRINT: Option<&str> = option_env!("WINCLEAN_PUBLISHER_THUMBPRINT");
 
+fn resolve_publisher_thumbprint(
+    embedded: Option<&str>,
+    provided: Option<String>,
+) -> Result<String, CoreError> {
+    let normalize = |value: &str| -> Result<String, CoreError> {
+        let value = value.trim();
+        if value.len() != 40 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(CoreError::InvalidArgument(
+                "l'empreinte d'editeur doit contenir exactement 40 caracteres hexadecimaux"
+                    .into(),
+            ));
+        }
+        Ok(value.to_ascii_uppercase())
+    };
+
+    let embedded = embedded.map(normalize).transpose()?;
+    let provided = provided.map(|value| normalize(&value)).transpose()?;
+    match (embedded, provided) {
+        (Some(anchor), Some(candidate)) if candidate != anchor => {
+            Err(CoreError::PolicyViolation(
+                "--publisher-thumbprint ne peut pas remplacer l'ancre integree au binaire".into(),
+            ))
+        }
+        (Some(anchor), _) => Ok(anchor),
+        (None, Some(candidate)) => Ok(candidate),
+        (None, None) => Err(CoreError::InvalidArgument(
+            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
+                .into(),
+        )),
+    }
+}
+
 #[derive(Parser)]
 #[command(
     name = "winclean",
@@ -164,7 +196,7 @@ enum DriversCommands {
 enum RegistryCommands {
     /// Audit en lecture seule des regles documentees
     Audit,
-    /// Sauvegarde une cle de registre (rm .reg export)
+    /// Sauvegarde une cle de registre (reg export)
     Export { key: String, out: PathBuf },
 }
 
@@ -383,14 +415,10 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 publisher_thumbprint,
             } => {
                 let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
-                let publisher_thumbprint = publisher_thumbprint
-                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
-                    .ok_or_else(|| {
-                        CoreError::InvalidArgument(
-                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
-                                .into(),
-                        )
-                    })?;
+                let publisher_thumbprint = resolve_publisher_thumbprint(
+                    EMBEDDED_PUBLISHER_THUMBPRINT,
+                    publisher_thumbprint,
+                )?;
                 let verification = winclean_reference::verify_update_artifact(
                     &manifest,
                     &artifact,
@@ -421,14 +449,10 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 }
                 let artifact_path = out.join(&manifest.artifact.name);
                 winclean_reference::download_https_file(&artifact_url, &artifact_path)?;
-                let publisher_thumbprint = publisher_thumbprint
-                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
-                    .ok_or_else(|| {
-                        CoreError::InvalidArgument(
-                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
-                                .into(),
-                        )
-                    })?;
+                let publisher_thumbprint = resolve_publisher_thumbprint(
+                    EMBEDDED_PUBLISHER_THUMBPRINT,
+                    publisher_thumbprint,
+                )?;
                 let verification = winclean_reference::verify_update_artifact(
                     &manifest,
                     &artifact_path,
@@ -451,14 +475,10 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                     ));
                 }
                 let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
-                let publisher_thumbprint = publisher_thumbprint
-                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
-                    .ok_or_else(|| {
-                        CoreError::InvalidArgument(
-                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
-                                .into(),
-                        )
-                    })?;
+                let publisher_thumbprint = resolve_publisher_thumbprint(
+                    EMBEDDED_PUBLISHER_THUMBPRINT,
+                    publisher_thumbprint,
+                )?;
                 let verification = winclean_reference::verify_update_artifact(
                     &manifest,
                     &artifact,
@@ -483,7 +503,8 @@ fn run(cli: Cli) -> Result<(), CoreError> {
         },
         Commands::Registry { command } => match command {
             RegistryCommands::Audit => {
-                let findings = winclean_registry::audit_rules(&winclean_registry::default_rules())?;
+                let findings =
+                    winclean_registry::audit_rules(&winclean_registry::default_rules())?;
                 for f in &findings {
                     println!(
                         "{} | {} | {}\\{} | etat: {:?} | attendu: {} | observe: {:?}",
@@ -517,5 +538,44 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 Ok(())
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_publisher_thumbprint;
+
+    const THUMBPRINT: &str = "0123456789ABCDEF0123456789ABCDEF01234567";
+
+    #[test]
+    fn embedded_publisher_thumbprint_cannot_be_overridden() {
+        let different = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF".to_string();
+        assert!(resolve_publisher_thumbprint(Some(THUMBPRINT), Some(different)).is_err());
+    }
+
+    #[test]
+    fn matching_thumbprint_is_accepted_case_insensitively() {
+        let lowercase = THUMBPRINT.to_ascii_lowercase();
+        assert_eq!(
+            resolve_publisher_thumbprint(Some(THUMBPRINT), Some(lowercase)).unwrap(),
+            THUMBPRINT
+        );
+    }
+
+    #[test]
+    fn missing_cli_thumbprint_uses_embedded_anchor() {
+        assert_eq!(
+            resolve_publisher_thumbprint(Some(THUMBPRINT), None).unwrap(),
+            THUMBPRINT
+        );
+    }
+
+    #[test]
+    fn unembedded_thumbprint_must_be_exactly_40_hex_characters() {
+        assert!(resolve_publisher_thumbprint(None, Some("not-a-thumbprint".into())).is_err());
+        assert_eq!(
+            resolve_publisher_thumbprint(None, Some(THUMBPRINT.to_ascii_lowercase())).unwrap(),
+            THUMBPRINT
+        );
     }
 }
