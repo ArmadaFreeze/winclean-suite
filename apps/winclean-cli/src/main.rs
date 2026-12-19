@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -255,6 +255,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             Ok(())
         }
         Commands::Scan { deep, drivers, out } => {
+            let out = orch::resolve_local_path(&out, "des rapports")?;
             let report = orch::scan_system(deep, drivers)?;
             let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
             std::fs::create_dir_all(&out)?;
@@ -277,6 +278,10 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             Ok(())
         }
         Commands::Plan { input, source, out } => {
+            let input = orch::resolve_local_path(&input, "du rapport")?;
+            let out = out
+                .map(|path| orch::resolve_local_path(&path, "du plan"))
+                .transpose()?;
             let data = std::fs::read_to_string(&input)?;
             let report: ScanReport = serde_json::from_str(&data)?;
             let plan = orch::make_plan(&report, source.as_deref())?;
@@ -284,8 +289,13 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             for note in &plan.notes {
                 println!("Note : {note}");
             }
-            let target =
-                out.unwrap_or_else(|| PathBuf::from(format!("winclean-plan-{}.json", plan.id)));
+            let target = match out {
+                Some(path) => path,
+                None => orch::resolve_local_path(
+                    Path::new(&format!("winclean-plan-{}.json", plan.id)),
+                    "du plan",
+                )?,
+            };
             std::fs::write(&target, serde_json::to_string_pretty(&plan)?)?;
             println!("Plan enregistre : {}", target.display());
             Ok(())
@@ -298,6 +308,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             journal_dir,
             report_dir,
         } => {
+            let plan = orch::resolve_local_path(&plan, "du plan")?;
             let data = std::fs::read_to_string(&plan)?;
             let plan: RepairPlan = serde_json::from_str(&data)?;
             print!("{}", summarize(&plan));
@@ -308,6 +319,9 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 println!("Mode simulation : aucune action executee.");
                 return Ok(());
             }
+            // Valide le dossier de rapports avant toute execution : un chemin invalide
+            // ne doit pas laisser des actions executees sans rapport ecrit.
+            let report_dir = orch::resolve_local_path(&report_dir, "des rapports")?;
             let bundle = orch::execute_plan(&plan, approve, &backup_dir, &journal_dir)?;
             std::fs::create_dir_all(&report_dir)?;
             let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
@@ -325,6 +339,8 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             Ok(())
         }
         Commands::ExportHtml { input, out } => {
+            let input = orch::resolve_local_path(&input, "du rapport")?;
+            let out = orch::resolve_local_path(&out, "du rapport HTML")?;
             let data = std::fs::read_to_string(&input)?;
             if let Ok(bundle) = serde_json::from_str::<ReportBundle>(&data) {
                 bundle.write_html(&out)?;
@@ -336,6 +352,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             Ok(())
         }
         Commands::History { journal_dir } => {
+            let journal_dir = orch::resolve_local_path(&journal_dir, "du journal")?;
             let journal = Journal::open(&journal_dir)?;
             let list = journal.list()?;
             if list.is_empty() {
@@ -355,6 +372,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             Ok(())
         }
         Commands::Recover { journal_dir } => {
+            let journal_dir = orch::resolve_local_path(&journal_dir, "du journal")?;
             let journal = Journal::open(&journal_dir)?;
             let recovered = recover_interrupted(&journal)?;
             if recovered.is_empty() {
@@ -371,6 +389,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
         }
         Commands::Sources { command } => match command {
             SourcesCommands::Verify { manifest } => {
+                let manifest = orch::resolve_local_path(&manifest, "du manifeste")?;
                 let source = winclean_reference::load_source_manifest(&manifest)?;
                 let system = collect_system_info();
                 let verdict = winclean_reference::validate_source(&system, &source);
@@ -378,6 +397,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 Ok(())
             }
             SourcesCommands::Hash { file } => {
+                let file = orch::resolve_local_path(&file, "de l'image")?;
                 let hash = winclean_reference::sha256_file(&file)?;
                 println!("{hash}  {}", file.display());
                 Ok(())

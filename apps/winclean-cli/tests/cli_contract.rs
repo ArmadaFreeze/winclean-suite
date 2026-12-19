@@ -171,6 +171,167 @@ fn repair_without_consent_is_refused() {
 }
 
 #[test]
+fn cli_rejects_unc_file_arguments_before_access() {
+    let scan_fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("racine du workspace")
+        .join("tests")
+        .join("fixtures")
+        .join("sample-scan.json");
+    let scan_fixture = scan_fixture
+        .to_str()
+        .expect("chemin de fixture UTF-8")
+        .to_string();
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        (
+            "scan-out",
+            vec![
+                "scan".into(),
+                "--out".into(),
+                r"\\server\share\winclean-reports".into(),
+            ],
+        ),
+        (
+            "plan-input",
+            vec![
+                "plan".into(),
+                "--input".into(),
+                r"\\server\share\scan.json".into(),
+            ],
+        ),
+        (
+            "plan-out",
+            vec![
+                "plan".into(),
+                "--input".into(),
+                scan_fixture.clone(),
+                "--out".into(),
+                r"\\server\share\plan.json".into(),
+            ],
+        ),
+        (
+            "repair-plan",
+            vec![
+                "repair".into(),
+                "--plan".into(),
+                r"\\server\share\plan.json".into(),
+                "--approve".into(),
+            ],
+        ),
+        (
+            "export-html-input",
+            vec![
+                "export-html".into(),
+                "--input".into(),
+                r"\\server\share\report.json".into(),
+                "--out".into(),
+                "rapport-local.html".into(),
+            ],
+        ),
+        (
+            "export-html-out",
+            vec![
+                "export-html".into(),
+                "--input".into(),
+                scan_fixture,
+                "--out".into(),
+                r"\\server\share\rapport.html".into(),
+            ],
+        ),
+        (
+            "history",
+            vec![
+                "history".into(),
+                "--journal-dir".into(),
+                r"\\server\share\winclean-journal".into(),
+            ],
+        ),
+        (
+            "recover",
+            vec![
+                "recover".into(),
+                "--journal-dir".into(),
+                r"\\server\share\winclean-journal".into(),
+            ],
+        ),
+        (
+            "sources-verify",
+            vec![
+                "sources".into(),
+                "verify".into(),
+                r"\\server\share\source.json".into(),
+            ],
+        ),
+        (
+            "sources-hash",
+            vec![
+                "sources".into(),
+                "hash".into(),
+                r"\\server\share\image.wim".into(),
+            ],
+        ),
+        (
+            "drivers-export",
+            vec![
+                "drivers".into(),
+                "export".into(),
+                r"\\server\share\drivers".into(),
+            ],
+        ),
+        (
+            "registry-export",
+            vec![
+                "registry".into(),
+                "export".into(),
+                r"HKLM\SYSTEM".into(),
+                r"\\server\share\save.reg".into(),
+            ],
+        ),
+    ];
+
+    for (name, args) in cases {
+        let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
+            .args(&args)
+            .output()
+            .expect("lancer winclean");
+        assert_eq!(output.status.code(), Some(1), "cas: {name}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("UNC"), "cas {name}, stderr: {stderr}");
+    }
+}
+
+#[test]
+fn repair_rejects_unsafe_report_dir_before_any_action() {
+    let plan = orch::make_plan(&load_sample(), None).expect("plan de test");
+    let dir = std::env::temp_dir().join(format!(
+        "winclean-repair-report-dir-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let plan_path = dir.join("plan.json");
+    std::fs::write(&plan_path, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
+        .args(["repair", "--plan"])
+        .arg(&plan_path)
+        .args([
+            "--report-dir",
+            r"\\server\share\winclean-reports",
+            "--approve",
+        ])
+        .output()
+        .expect("lancer winclean");
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("UNC"), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn update_install_without_approval_is_refused_before_file_access() {
     let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
         .args([
