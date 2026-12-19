@@ -1,6 +1,6 @@
 [advisories]
 vulnerability = "deny"
-unmaintained = "workspace"
+unmaintained = "all"
 yanked = "deny"
 notice = "warn"
 
