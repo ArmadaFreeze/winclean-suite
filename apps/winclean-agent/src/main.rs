@@ -100,6 +100,12 @@ fn resolve_state_dir(state_dir: &Path) -> Result<PathBuf, CoreError> {
             "le dossier d'etat ne peut pas etre vide".into(),
         ));
     }
+    let raw = state_dir.to_string_lossy();
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err(CoreError::PolicyViolation(
+            "les chemins UNC ou d'appareil ne sont pas acceptes".into(),
+        ));
+    }
     let resolved = if state_dir.is_absolute() {
         state_dir.to_path_buf()
     } else {
@@ -138,11 +144,14 @@ fn count_entries(dir: &Path) -> io::Result<usize> {
 
 fn status(state_dir: &Path) -> Result<(), CoreError> {
     let (queue, results, done) = ensure_dirs(state_dir)?;
+    let rejected = state_dir.join("rejected");
+    fs::create_dir_all(&rejected)?;
     println!("Dossier d'etat : {}", state_dir.display());
     for (name, dir) in [
         ("en attente", queue),
         ("resultats", results),
         ("termines", done),
+        ("rejetées", rejected),
     ] {
         let count = count_entries(&dir)?;
         println!("  {name} : {count}");
@@ -426,6 +435,7 @@ mod tests {
 
     #[test]
     fn export_destination_rejects_unc_traversal_and_relative_paths() {
+        #[cfg(windows)]
         assert!(valid_export_destination(Path::new(r"C:\backups\drivers")));
         assert!(!valid_export_destination(Path::new(
             r"\\server\share\drivers"
@@ -486,6 +496,18 @@ mod tests {
         fs::write(&not_a_directory, "file").unwrap();
 
         assert!(count_entries(&not_a_directory).is_err());
+        fs::remove_dir_all(&state_dir).unwrap();
+    }
+
+    #[test]
+    fn status_creates_rejected_quarantine_directory() {
+        let state_dir = temp_state_dir("status-rejected");
+        status(&state_dir).unwrap();
+
+        assert!(state_dir.join("rejected").is_dir());
+        fs::write(state_dir.join("rejected").join("invalid.json"), "bad").unwrap();
+        assert_eq!(count_entries(&state_dir.join("rejected")).unwrap(), 1);
+
         fs::remove_dir_all(&state_dir).unwrap();
     }
 

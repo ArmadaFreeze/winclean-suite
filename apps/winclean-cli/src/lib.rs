@@ -316,6 +316,12 @@ pub fn resolve_local_path(path: &Path, label: &str) -> Result<PathBuf, CoreError
             "le chemin {label} ne peut pas etre vide"
         )));
     }
+    let raw = path.to_string_lossy();
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err(CoreError::PolicyViolation(format!(
+            "les chemins UNC ou d'appareil ne sont pas acceptes pour {label}"
+        )));
+    }
     let resolved = if path.is_absolute() {
         path.to_path_buf()
     } else {

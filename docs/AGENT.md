@@ -15,7 +15,8 @@ winclean-agent status [--state-dir <dossier>]
 chemin local absolu ; les chemins UNC, appareils et traversees sont refuses.
 
 - `run` : traite la file, puis surveille le dossier. `--once` fait une seule passe.
-- `status` : affiche le nombre de taches en attente, de resultats et de taches terminees.
+- `status` : affiche le nombre de taches en attente, de resultats, de taches terminees
+  et de taches en quarantaine (`rejected/`).
 
 Les erreurs de lecture des dossiers, d'ecriture du journal et de deplacement vers
 `done/` ou `rejected/` sont remontees et arretent la passe au lieu d'etre traitees
