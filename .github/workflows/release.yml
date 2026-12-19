@@ -26,6 +26,19 @@ jobs:
           cargo build --workspace --release --target aarch64-pc-windows-msvc
         env:
           WINCLEAN_PUBLISHER_THUMBPRINT: ${{ secrets.WINCLEAN_PUBLISHER_THUMBPRINT }}
+      - name: Verifier les executables x64 et ARM64
+        shell: pwsh
+        run: |
+          $names = @("winclean.exe","winclean-agent.exe","winclean-recovery.exe","winclean-ui.exe")
+          foreach ($architecture in @("x64", "ARM64")) {
+            $directory = if ($architecture -eq "x64") { "target\release" } else { "target\aarch64-pc-windows-msvc\release" }
+            foreach ($name in $names) {
+              $path = Join-Path $directory $name
+              if (-not (Test-Path $path -PathType Leaf)) {
+                throw "Executable $architecture absent : $path"
+              }
+            }
+          }
       - name: Ajouter les executables ARM64 aux artefacts
         shell: pwsh
         run: |
@@ -33,9 +46,6 @@ jobs:
           $names = @("winclean.exe","winclean-agent.exe","winclean-recovery.exe","winclean-ui.exe")
           foreach ($name in $names) {
             $source = Join-Path "target\aarch64-pc-windows-msvc\release" $name
-            if (-not (Test-Path $source)) {
-              throw "Executable ARM64 absent : $source"
-            }
             $armName = [IO.Path]::GetFileNameWithoutExtension($name) + "-arm64" + [IO.Path]::GetExtension($name)
             Copy-Item $source "dist\$armName" -Force
           }
@@ -103,9 +113,15 @@ jobs:
             if ($null -eq $signtool) {
               throw "signtool.exe est introuvable sur le runner."
             }
-            $files = Get-ChildItem dist -File |
-              Where-Object { $_.Name -match '^(winclean|winclean-agent|winclean-recovery|winclean-ui)(-arm64)?\.exe$|\.msi$' }
-            foreach ($file in $files) {
+            $executables = @(Get-ChildItem dist -File | Where-Object { $_.Name -match '^(winclean|winclean-agent|winclean-recovery|winclean-ui)(-arm64)?\.exe$' })
+            if ($executables.Count -ne 8) {
+              throw "8 executables signes sont attendus (4 x64 + 4 ARM64), trouves : $($executables.Count)."
+            }
+            $installers = @(Get-ChildItem dist -Filter *.msi -File)
+            if ($installers.Count -ne 1) {
+              throw "Un unique installeur MSI est attendu, trouves : $($installers.Count)."
+            }
+            foreach ($file in @($executables) + @($installers)) {
               & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 $certificate.Thumbprint $file.FullName
               if ($LASTEXITCODE -ne 0) { throw "Echec de signature : $($file.Name)" }
               & $signtool.FullName verify /pa /all $file.FullName
