@@ -92,7 +92,10 @@ pub fn validate_https_url(url: &str) -> Result<(), CoreError> {
         ));
     }
 
-    let authority = &url["https://".len()..].split('/').next().unwrap_or_default();
+    let authority = &url["https://".len()..]
+        .split('/')
+        .next()
+        .unwrap_or_default();
     if authority.is_empty() || authority.contains('@') {
         return Err(CoreError::InvalidArgument(
             "URL de mise a jour HTTPS requise".into(),
