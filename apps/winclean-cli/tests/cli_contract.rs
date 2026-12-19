@@ -94,6 +94,56 @@ fn plan_rejects_unsafe_source_paths_from_manifest() {
 }
 
 #[test]
+fn plan_verifies_declared_source_hash() {
+    let mut report = load_sample();
+    report.issues.push(winclean_core::Issue::new(
+        "ISS-CBS-CORRUPT",
+        "servicing",
+        winclean_core::ObjectClass::ComponentStore,
+        winclean_core::ResultState::Corrupted,
+        winclean_core::Severity::High,
+        winclean_core::Confidence::High,
+        "Magasin de composants corrompu",
+        "DISM CheckHealth signale une corruption.",
+    ));
+    let dir = std::env::temp_dir().join(format!(
+        "winclean-src-hash-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let image = dir.join("install.wim");
+    std::fs::write(&image, b"image de reference").unwrap();
+    let hash = winclean_reference::sha256_file(&image).unwrap();
+    let manifest = serde_json::json!({
+        "path": image.to_string_lossy(),
+        "edition": "Professional",
+        "architecture": "x64",
+        "build": 22631,
+        "ubr": 3000,
+        "language": "fr-FR",
+        "sha256": hash,
+        "signature_verified": true,
+        "official_microsoft": true
+    });
+    std::fs::write(
+        dir.join("winclean-source.json"),
+        serde_json::to_string(&manifest).unwrap(),
+    )
+    .unwrap();
+    let plan = orch::make_plan(&report, Some(&dir)).expect("source avec empreinte valide");
+    assert!(plan
+        .actions
+        .iter()
+        .any(|a| a.source.as_deref() == Some(image.to_string_lossy().as_ref())));
+
+    std::fs::write(&image, b"image alteree").unwrap();
+    assert!(orch::make_plan(&report, Some(&dir)).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn repair_rejects_unsafe_plan_source_before_journal() {
     let report = load_sample();
     let mut plan = orch::make_plan(&report, None).unwrap();

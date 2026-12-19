@@ -404,6 +404,33 @@ pub fn validate_source(target: &SystemInfo, source: &SourceFingerprint) -> Sourc
     if !source.signature_verified {
         reject.push("signature de la source non verifiee".to_string());
     }
+    let source_path = Path::new(&source.path);
+    let path_is_local = winclean_core::exec::validate_local_path(source_path).is_ok();
+    if !path_is_local {
+        reject.push(format!(
+            "chemin de source non local ou invalide : {}",
+            source.path
+        ));
+    }
+    if let Some(expected) = source.sha256.as_deref() {
+        if !valid_sha256(expected) {
+            reject.push(
+                "empreinte SHA-256 de source invalide : 64 caracteres hexadecimaux attendus"
+                    .to_string(),
+            );
+        } else if path_is_local {
+            match sha256_file(source_path) {
+                Ok(actual) if actual.eq_ignore_ascii_case(expected) => {}
+                Ok(actual) => reject.push(format!(
+                    "empreinte SHA-256 de la source differente : attendu {expected}, obtenu {actual}"
+                )),
+                Err(e) => reject.push(format!(
+                    "impossible de verifier l'empreinte de la source {} : {e}",
+                    source.path
+                )),
+            }
+        }
+    }
     if norm_architecture(&source.architecture) != norm_architecture(&target.architecture) {
         reject.push(format!(
             "architecture incompatible : source {} / systeme {}",
@@ -468,10 +495,25 @@ pub fn sha256_file(path: &Path) -> Result<String, CoreError> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-/// Verifie un fichier de manifeste de source (JSON) et controle son empreinte.
+fn valid_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Verifie qu'un manifeste de source declare un chemin local absolu et,
+/// lorsqu'une empreinte SHA-256 est fournie, qu'elle est bien formee.
 pub fn load_source_manifest(path: &Path) -> Result<SourceFingerprint, CoreError> {
     let data = std::fs::read_to_string(path)?;
     let manifest: SourceFingerprint = serde_json::from_str(&data)?;
+    winclean_core::exec::validate_local_path(Path::new(&manifest.path)).map_err(|e| {
+        CoreError::InvalidSource(format!("chemin de source invalide dans le manifeste : {e}"))
+    })?;
+    if let Some(hash) = manifest.sha256.as_deref() {
+        if !valid_sha256(hash) {
+            return Err(CoreError::InvalidSource(
+                "empreinte SHA-256 de source invalide : 64 caracteres hexadecimaux attendus".into(),
+            ));
+        }
+    }
     Ok(manifest)
 }
 
@@ -617,6 +659,141 @@ mod tests {
         assert!(validate_https_url("https://user@example.com/update.msi").is_err());
         assert!(validate_https_url("https://example.com/update.msi#fragment").is_err());
         assert!(validate_https_url("https://example.com/a b").is_err());
+    }
+
+    #[test]
+    fn source_manifest_rejects_invalid_paths_and_hashes() {
+        for (name, path_value, sha256) in [
+            ("unc", r"\\server\share\install.wim", None),
+            ("traversal", r"C:\sources\..\Windows\winre.wim", None),
+            ("relative", r"sources\install.wim", None),
+            ("bad-hash", r"C:\sources\install.wim", Some("pas-un-sha256")),
+            (
+                "short-hash",
+                r"C:\sources\install.wim",
+                Some("0123456789abcdef"),
+            ),
+        ] {
+            let manifest = serde_json::json!({
+                "path": path_value,
+                "edition": "Pro",
+                "architecture": "x64",
+                "build": 22631,
+                "ubr": 3000,
+                "language": "fr-FR",
+                "sha256": sha256,
+                "signature_verified": true,
+                "official_microsoft": true
+            });
+            let root = std::env::temp_dir().join(format!(
+                "winclean-source-manifest-{name}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos()
+            ));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let manifest_path = root.join("winclean-source.json");
+            std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+            assert!(
+                load_source_manifest(&manifest_path).is_err(),
+                "manifeste accepte a tort : {name}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn source_manifest_hash_mismatch_is_rejected() {
+        let root = std::env::temp_dir().join(format!(
+            "winclean-source-hash-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let image = root.join("install.wim");
+        std::fs::write(&image, b"image de test").unwrap();
+        let actual = sha256_file(&image).unwrap();
+
+        let mut source_with_hash = source();
+        source_with_hash.path = image.to_string_lossy().to_string();
+        source_with_hash.sha256 = Some(actual.clone());
+        assert_eq!(
+            validate_source(&system(), &source_with_hash),
+            SourceCompatibility::Compatible
+        );
+
+        let mut wrong_hash = source_with_hash.clone();
+        wrong_hash.sha256 = Some("0".repeat(64));
+        assert!(matches!(
+            validate_source(&system(), &wrong_hash),
+            SourceCompatibility::Rejected { .. }
+        ));
+        assert!(ensure_repair_source(&system(), &wrong_hash).is_err());
+
+        let manifest = serde_json::json!({
+            "path": image.to_string_lossy(),
+            "edition": "Pro",
+            "architecture": "x64",
+            "build": 22631,
+            "ubr": 3000,
+            "language": "fr-FR",
+            "sha256": actual,
+            "signature_verified": true,
+            "official_microsoft": true
+        });
+        let manifest_path = root.join("winclean-source.json");
+        std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+        assert!(load_source_manifest(&manifest_path).is_ok());
+
+        let mut missing = source_with_hash.clone();
+        missing.path = root.join("absent.wim").to_string_lossy().to_string();
+        assert!(matches!(
+            validate_source(&system(), &missing),
+            SourceCompatibility::Rejected { .. }
+        ));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn source_manifest_without_hash_stays_optional() {
+        let root = std::env::temp_dir().join(format!(
+            "winclean-source-nohash-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let manifest = serde_json::json!({
+            "path": r"E:\sources\install.wim",
+            "edition": "Pro",
+            "architecture": "x64",
+            "build": 22631,
+            "ubr": 3000,
+            "language": "fr-FR",
+            "sha256": null,
+            "signature_verified": true,
+            "official_microsoft": true
+        });
+        let manifest_path = root.join("winclean-source.json");
+        std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+        let loaded = load_source_manifest(&manifest_path).unwrap();
+        assert!(loaded.sha256.is_none());
+        assert_eq!(
+            validate_source(&system(), &loaded),
+            SourceCompatibility::Compatible
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
