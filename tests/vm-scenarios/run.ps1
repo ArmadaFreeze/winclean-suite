@@ -24,10 +24,9 @@ try {
     New-Item -ItemType Directory -Path $tempDir | Out-Null
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 
-    $rawInfoPath = Join-Path $tempDir "info.json"
-    & $exe info --json | Set-Content -Path $rawInfoPath -Encoding utf8
+    $rawInfo = (& $exe info --json | Out-String)
     if ($LASTEXITCODE -ne 0) { throw "winclean info a echoue" }
-    $systemInfo = Get-Content -Path $rawInfoPath -Raw | ConvertFrom-Json -AsHashtable
+    $systemInfo = ConvertFrom-Json -InputObject $rawInfo
 
     & $exe scan --drivers --out $tempDir
     if ($LASTEXITCODE -ne 0) { throw "winclean scan a echoue" }
@@ -35,7 +34,7 @@ try {
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
     if ($null -eq $rawScan) { throw "Aucun rapport JSON de scan trouve" }
-    $scanData = Get-Content -Path $rawScan.FullName -Raw | ConvertFrom-Json -AsHashtable
+    $scanData = ConvertFrom-Json -InputObject (Get-Content -Path $rawScan.FullName -Raw)
     if ($scanData.read_only -ne $true) { throw "Le rapport de scan n'est pas marque lecture seule" }
 
     $rawPlanPath = Join-Path $tempDir "plan.json"
@@ -66,6 +65,12 @@ try {
             }
             return $safe
         }
+        if ($Value -is [System.Management.Automation.PSCustomObject]) {
+            foreach ($property in @($Value.PSObject.Properties)) {
+                $property.Value = Protect-Value $property.Value
+            }
+            return $Value
+        }
         if ($Value -is [System.Collections.IDictionary]) {
             foreach ($key in @($Value.Keys)) { $Value[$key] = Protect-Value $Value[$key] }
             return $Value
@@ -79,24 +84,30 @@ try {
         return $Value
     }
 
+    function Set-ReportProperty($Object, [string]$Name, $Value) {
+        $property = $Object.PSObject.Properties[$Name]
+        if ($null -ne $property) { $property.Value = $Value }
+    }
+
     $safeInfo = Protect-Value $systemInfo
-    if ($safeInfo.Contains("windows_dir")) { $safeInfo.windows_dir = "<WINDOWS_DIR>" }
-    if ($safeInfo.Contains("system_drive")) { $safeInfo.system_drive = "<SYSTEM_DRIVE>" }
+    Set-ReportProperty $safeInfo "windows_dir" "<WINDOWS_DIR>"
+    Set-ReportProperty $safeInfo "system_drive" "<SYSTEM_DRIVE>"
     $safeScan = Protect-Value $scanData
-    if ($safeScan.system.Contains("windows_dir")) { $safeScan.system.windows_dir = "<WINDOWS_DIR>" }
-    if ($safeScan.system.Contains("system_drive")) { $safeScan.system.system_drive = "<SYSTEM_DRIVE>" }
-    $safePlan = Get-Content -Path $rawPlanPath -Raw | ConvertFrom-Json -AsHashtable
+    Set-ReportProperty $safeScan.system "windows_dir" "<WINDOWS_DIR>"
+    Set-ReportProperty $safeScan.system "system_drive" "<SYSTEM_DRIVE>"
+    $safePlan = ConvertFrom-Json -InputObject (Get-Content -Path $rawPlanPath -Raw)
     $safePlan = Protect-Value $safePlan
-    if ($safePlan.system.Contains("windows_dir")) { $safePlan.system.windows_dir = "<WINDOWS_DIR>" }
-    if ($safePlan.system.Contains("system_drive")) { $safePlan.system.system_drive = "<SYSTEM_DRIVE>" }
+    Set-ReportProperty $safePlan.system "windows_dir" "<WINDOWS_DIR>"
+    Set-ReportProperty $safePlan.system "system_drive" "<SYSTEM_DRIVE>"
 
     $infoPath = Join-Path $reportRoot "vm-info-$stamp.json"
     $scanPath = Join-Path $reportRoot "winclean-scan-$stamp.json"
     $planPath = Join-Path $reportRoot "winclean-plan-$stamp.json"
     $htmlPath = Join-Path $reportRoot "winclean-scan-$stamp.html"
-    $safeInfo | ConvertTo-Json -Depth 100 | Set-Content -Path $infoPath -Encoding utf8
-    $safeScan | ConvertTo-Json -Depth 100 | Set-Content -Path $scanPath -Encoding utf8
-    $safePlan | ConvertTo-Json -Depth 100 | Set-Content -Path $planPath -Encoding utf8
+    $utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+    [IO.File]::WriteAllText($infoPath, ($safeInfo | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [IO.File]::WriteAllText($scanPath, ($safeScan | ConvertTo-Json -Depth 100), $utf8NoBom)
+    [IO.File]::WriteAllText($planPath, ($safePlan | ConvertTo-Json -Depth 100), $utf8NoBom)
     & $exe export-html --input $scanPath --out $htmlPath
     if ($LASTEXITCODE -ne 0) { throw "winclean export-html a echoue" }
 
@@ -118,7 +129,7 @@ try {
         scan_modifications_allowed = $false
     }
     $campaignPath = Join-Path $reportRoot "vm-campaign-$stamp.json"
-    $campaign | ConvertTo-Json -Depth 5 | Set-Content -Path $campaignPath -Encoding utf8
+    [IO.File]::WriteAllText($campaignPath, ($campaign | ConvertTo-Json -Depth 5), $utf8NoBom)
     Write-Host "Campagne VM anonymisee generee : $campaignPath"
 } finally {
     if (Test-Path $tempDir) { Remove-Item -LiteralPath $tempDir -Recurse -Force }
