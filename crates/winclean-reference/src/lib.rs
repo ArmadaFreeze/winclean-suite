@@ -175,7 +175,7 @@ while ($true) {
         if !destination.is_file() {
             return Err(CoreError::InvalidArgument(
                 "telechargement termine sans fichier destine".into(),
-            )));
+            ));
         }
         Ok(())
     }
