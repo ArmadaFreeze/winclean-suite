@@ -81,7 +81,8 @@ cargo run -p winclean-ui --release
 - [Build et releases signees](docs/RELEASE.md)
 - [Securite](SECURITY.md)
 - [Decisions d'architecture (ADR)](docs/adr/)
-- [Cahier des charges](docs/Cahier_des_charges_winclean_Suite_Rust.docx)
+- [Mises a jour signees](docs/UPDATES.md)
+- [Cahier des charges](docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md)
 
 ### Limites connues de la v0.1.0
 

@@ -271,7 +271,7 @@ $signature = Get-AuthenticodeSignature -FilePath $env:WINCLEAN_UPDATE_ARTIFACT
             ));
         }
 
-        return Ok(UpdateVerification {
+        Ok(UpdateVerification {
             compatible: true,
             version: manifest.version.clone(),
             artifact_name: manifest.artifact.name.clone(),
@@ -279,7 +279,7 @@ $signature = Get-AuthenticodeSignature -FilePath $env:WINCLEAN_UPDATE_ARTIFACT
             authenticode_status: status,
             signer_thumbprint,
             publisher_thumbprint: expected_thumbprint,
-        });
+        })
     }
 
     #[cfg(not(target_os = "windows"))]
