@@ -20,6 +20,22 @@ jobs:
         run: cargo build --workspace --release
         env:
           WINCLEAN_PUBLISHER_THUMBPRINT: ${{ secrets.WINCLEAN_PUBLISHER_THUMBPRINT }}
+      - name: Compilation release ARM64
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          cargo build --workspace --release --target aarch64-pc-windows-msvc
+      - name: Ajouter les executables ARM64 aux artefacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $names = @("winclean.exe","winclean-agent.exe","winclean-recovery.exe","winclean-ui.exe")
+          foreach ($name in $names) {
+            $source = Join-Path "target\aarch64-pc-windows-msvc\release" $name
+            if (Test-Path $source) {
+              $armName = [IO.Path]::GetFileNameWithoutExtension($name) + "-arm64" + [IO.Path]::GetExtension($name)
+              Copy-Item $source "dist\$armName" -Force
+            }
+          }
       - name: Installer WiX Toolset
         shell: pwsh
         run: |
@@ -85,7 +101,7 @@ jobs:
               throw "signtool.exe est introuvable sur le runner."
             }
             $files = Get-ChildItem dist -File |
-              Where-Object { $_.Name -match '^(winclean|winclean-agent|winclean-recovery|winclean-ui)\.exe$|\.msi$' }
+              Where-Object { $_.Name -match '^(winclean|winclean-agent|winclean-recovery|winclean-ui)(-arm64)?\.exe$|\.msi$' }
             foreach ($file in $files) {
               & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 $certificate.Thumbprint $file.FullName
               if ($LASTEXITCODE -ne 0) { throw "Echec de signature : $($file.Name)" }

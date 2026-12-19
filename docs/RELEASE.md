@@ -5,6 +5,9 @@ Les releases Windows sont construites sur `windows-latest` depuis un tag
 x64 WiX, `sbom.cargo-metadata.json` issu de `cargo metadata` et les empreintes
 SHA-256 de tous les artefacts.
 
+Le workflow produit aussi les quatre executables ARM64 avec le suffixe `-arm64`
+afin d'alimenter les tests et publications Windows sur ARM64.
+
 ## Secrets de signature requis
 
 Le workflow de release refuse de publier si les deux secrets suivants ne sont

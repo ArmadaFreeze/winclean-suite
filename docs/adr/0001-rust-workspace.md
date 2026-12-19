@@ -23,3 +23,4 @@ fois dans `[workspace.dependencies]` et epinglees.
 - Aucune dependance circulaire : `winclean-core` ne depend d'aucun outil Windows.
 - Les applications partagent l'orchestration via la bibliotheque `winclean_cli`.
 - Limite connue : edition Rust 2021 retenue pour compatibilite, migration 2024 a evaluer.
+- La CI publie un build Windows ARM64 en plus du binaire x64.
