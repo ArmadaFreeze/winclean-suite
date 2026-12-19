@@ -295,6 +295,13 @@ pub fn make_plan(report: &ScanReport, source_path: Option<&Path>) -> Result<Repa
                         manifest_path.display()
                     ))
                 })?;
+            validate_local_path(Path::new(&manifest.path)).map_err(|e| {
+                CoreError::InvalidSource(format!(
+                    "chemin de source invalide dans le manifeste ({}) : {e}",
+                    manifest.path
+                ))
+            })?;
+            policy::validate_source_argument(&manifest.path)?;
             winclean_reference::ensure_repair_source(&report.system, &manifest)?;
             Some(manifest.path)
         }
@@ -347,6 +354,7 @@ pub fn execute_plan(
     policy::check_free_space(&plan.system)?;
     for action in &plan.actions {
         policy::ensure_no_automatic_deletion(action)?;
+        validate_action_sources(action)?;
         if action.tool == ActionTool::Informational {
             continue;
         }
@@ -451,6 +459,26 @@ pub fn execute_plan(
     bundle.outcomes = outcomes;
     bundle.after = after;
     Ok(bundle)
+}
+
+fn validate_action_sources(action: &winclean_core::models::RepairAction) -> Result<(), CoreError> {
+    let mut sources: Vec<&str> = Vec::new();
+    if let Some(source) = action.source.as_deref() {
+        sources.push(source);
+    }
+    if let ActionTool::DismRestoreHealth {
+        source: Some(source),
+    } = &action.tool
+    {
+        if !sources.contains(&source.as_str()) {
+            sources.push(source);
+        }
+    }
+    for source in sources {
+        policy::validate_source_argument(source)?;
+        validate_local_path(Path::new(source))?;
+    }
+    Ok(())
 }
 
 fn run_action(

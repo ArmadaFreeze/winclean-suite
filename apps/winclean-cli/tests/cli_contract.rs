@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use winclean_cli as orch;
+use winclean_core::models::ActionTool;
 use winclean_core::ScanReport;
 
 fn fixture(name: &str) -> std::path::PathBuf {
@@ -51,6 +52,61 @@ fn plan_rejects_incompatible_source_manifest() {
     .unwrap();
     let result = orch::make_plan(&report, Some(&dir));
     assert!(result.is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn write_source_manifest(name: &str, source_path: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("winclean-src-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = serde_json::json!({
+        "path": source_path,
+        "edition": "Professional",
+        "architecture": "x64",
+        "build": 22631,
+        "ubr": 3000,
+        "language": "fr-FR",
+        "sha256": null,
+        "signature_verified": true,
+        "official_microsoft": true
+    });
+    std::fs::write(
+        dir.join("winclean-source.json"),
+        serde_json::to_string(&manifest).unwrap(),
+    )
+    .unwrap();
+    dir
+}
+
+#[test]
+fn plan_rejects_unsafe_source_paths_from_manifest() {
+    let report = load_sample();
+    for (name, path) in [
+        ("unc", r"\\server\share\install.wim"),
+        ("traversal", r"C:\sources\..\Windows\winre.wim"),
+        ("relative", r"sources\install.wim"),
+    ] {
+        let dir = write_source_manifest(name, path);
+        let result = orch::make_plan(&report, Some(&dir));
+        assert!(result.is_err(), "chemin accepte a tort : {path}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn repair_rejects_unsafe_plan_source_before_journal() {
+    let report = load_sample();
+    let mut plan = orch::make_plan(&report, None).unwrap();
+    let unsafe_source = r"\\server\share\install.wim".to_string();
+    plan.actions[0].tool = ActionTool::DismRestoreHealth {
+        source: Some(unsafe_source.clone()),
+    };
+    plan.actions[0].source = Some(unsafe_source);
+    let dir = std::env::temp_dir().join(format!("winclean-unsafe-source-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = orch::execute_plan(&plan, true, &dir.join("backups"), &dir.join("journal"));
+    assert!(result.is_err());
+    assert!(!dir.join("journal").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
