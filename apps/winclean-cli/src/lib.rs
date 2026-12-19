@@ -310,10 +310,10 @@ pub fn make_plan(report: &ScanReport, source_path: Option<&Path>) -> Result<Repa
     Ok(build_plan(&report.system, &report.issues, source))
 }
 
-fn resolve_local_dir(path: &Path, label: &str) -> Result<PathBuf, CoreError> {
+pub fn resolve_local_path(path: &Path, label: &str) -> Result<PathBuf, CoreError> {
     if path.as_os_str().is_empty() {
         return Err(CoreError::InvalidArgument(format!(
-            "le dossier {label} ne peut pas etre vide"
+            "le chemin {label} ne peut pas etre vide"
         )));
     }
     let resolved = if path.is_absolute() {
@@ -354,8 +354,8 @@ pub fn execute_plan(
             continue;
         }
     }
-    let backup_dir = resolve_local_dir(backup_dir, "de sauvegarde")?;
-    let journal_dir = resolve_local_dir(journal_dir, "du journal")?;
+    let backup_dir = resolve_local_path(backup_dir, "de sauvegarde")?;
+    let journal_dir = resolve_local_path(journal_dir, "du journal")?;
 
     let journal = Journal::open(&journal_dir)?;
     recover_interrupted(&journal)?;
@@ -677,23 +677,23 @@ mod tests {
 
     #[test]
     fn backup_dir_is_resolved_locally_and_rejects_unsafe_paths() {
-        let resolved = resolve_local_dir(Path::new("backups"), "de sauvegarde").unwrap();
+        let resolved = resolve_local_path(Path::new("backups"), "de sauvegarde").unwrap();
         assert!(resolved.is_absolute());
         assert!(resolved.ends_with("backups"));
-        assert!(resolve_local_dir(Path::new(""), "de sauvegarde").is_err());
-        assert!(resolve_local_dir(Path::new(r"\\server\share\backups"), "de sauvegarde").is_err());
-        assert!(resolve_local_dir(Path::new(r"C:\backups\..\Windows"), "de sauvegarde").is_err());
-        assert!(resolve_local_dir(Path::new(r"..\backups"), "de sauvegarde").is_err());
+        assert!(resolve_local_path(Path::new(""), "de sauvegarde").is_err());
+        assert!(resolve_local_path(Path::new(r"\\server\share\backups"), "de sauvegarde").is_err());
+        assert!(resolve_local_path(Path::new(r"C:\backups\..\Windows"), "de sauvegarde").is_err());
+        assert!(resolve_local_path(Path::new(r"..\backups"), "de sauvegarde").is_err());
     }
 
     #[test]
     fn journal_dir_rejects_unc_traversal_and_empty_paths() {
-        let resolved = resolve_local_dir(Path::new("journal"), "du journal").unwrap();
+        let resolved = resolve_local_path(Path::new("journal"), "du journal").unwrap();
         assert!(resolved.is_absolute());
         assert!(resolved.ends_with("journal"));
-        assert!(resolve_local_dir(Path::new(""), "du journal").is_err());
-        assert!(resolve_local_dir(Path::new(r"\\server\share\journal"), "du journal").is_err());
-        assert!(resolve_local_dir(Path::new(r"C:\journal\..\Windows"), "du journal").is_err());
-        assert!(resolve_local_dir(Path::new(r"..\journal"), "du journal").is_err());
+        assert!(resolve_local_path(Path::new(""), "du journal").is_err());
+        assert!(resolve_local_path(Path::new(r"\\server\share\journal"), "du journal").is_err());
+        assert!(resolve_local_path(Path::new(r"C:\journal\..\Windows"), "du journal").is_err());
+        assert!(resolve_local_path(Path::new(r"..\journal"), "du journal").is_err());
     }
 }

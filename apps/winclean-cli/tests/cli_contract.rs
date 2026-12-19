@@ -246,3 +246,85 @@ fn update_download_rejects_http_before_creating_output() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("HTTPS"), "stderr: {stderr}");
 }
+
+#[test]
+fn update_download_rejects_unsafe_output_directory_before_creating_it() {
+    let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
+        .args([
+            "update",
+            "download",
+            "--manifest-url",
+            "https://example.invalid/update-manifest.json",
+            "--artifact-url",
+            "https://example.invalid/update.msi",
+            "--out",
+            r"\\server\share\winclean-update",
+            "--approve",
+        ])
+        .output()
+        .expect("lancer winclean");
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("UNC"), "stderr: {stderr}");
+}
+
+#[test]
+fn update_commands_reject_unc_paths_before_file_access() {
+    for (name, args) in [
+        (
+            "verify-manifest",
+            vec![
+                "update",
+                "verify",
+                "--manifest",
+                r"\\server\share\update-manifest.json",
+                "--artifact",
+                "installer.msi",
+            ],
+        ),
+        (
+            "verify-artifact",
+            vec![
+                "update",
+                "verify",
+                "--manifest",
+                "update-manifest.json",
+                "--artifact",
+                r"\\server\share\installer.msi",
+            ],
+        ),
+        (
+            "install-manifest",
+            vec![
+                "update",
+                "install",
+                "--manifest",
+                r"\\server\share\update-manifest.json",
+                "--artifact",
+                "installer.msi",
+                "--approve",
+            ],
+        ),
+        (
+            "install-artifact",
+            vec![
+                "update",
+                "install",
+                "--manifest",
+                "update-manifest.json",
+                "--artifact",
+                r"\\server\share\installer.msi",
+                "--approve",
+            ],
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
+            .args(&args)
+            .output()
+            .expect("lancer winclean");
+        assert_eq!(output.status.code(), Some(1), "cas: {name}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("UNC"), "cas {name}, stderr: {stderr}");
+    }
+}
