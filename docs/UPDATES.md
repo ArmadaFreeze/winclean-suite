@@ -42,10 +42,11 @@ Controles effectues :
 
 ```powershell
 winclean update download --manifest-url https://exemple/update.json \
-  --artifact-url https://exemple/winclean-0.2.0-x64.msi --out telechargements
+  --artifact-url https://exemple/winclean-0.2.0-x64.msi --out telechargements --approve
 ```
 
-Les deux URL doivent utiliser HTTPS. Le manifeste est telecharge et valide avant
+Les deux URL doivent utiliser HTTPS. `--approve` est obligatoire avant toute
+connexion ou creation de dossier. Le manifeste est telecharge et valide avant
 l'artefact ; le nom d'artefact ne peut pas contenir de separateur de dossier.
 Cette commande ne lance aucune installation.
 
