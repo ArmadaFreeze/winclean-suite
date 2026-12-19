@@ -44,6 +44,14 @@ fn resolve_publisher_thumbprint(
     }
 }
 
+fn cleanup_download_files(paths: &[&Path]) {
+    for path in paths {
+        if path.is_file() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(
     name = "winclean",
@@ -469,27 +477,56 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 let out = orch::resolve_local_path(&out, "de telechargement")?;
                 std::fs::create_dir_all(&out)?;
                 let manifest_path = out.join("update-manifest.json");
-                winclean_reference::download_https_file(&manifest_url, &manifest_path)?;
-                let manifest = winclean_reference::UpdateManifest::load(&manifest_path)?;
+                if let Err(error) =
+                    winclean_reference::download_https_file(&manifest_url, &manifest_path)
+                {
+                    cleanup_download_files(&[&manifest_path]);
+                    return Err(error);
+                }
+                let manifest = match winclean_reference::UpdateManifest::load(&manifest_path) {
+                    Ok(manifest) => manifest,
+                    Err(error) => {
+                        cleanup_download_files(&[&manifest_path]);
+                        return Err(error);
+                    }
+                };
                 let artifact_name = std::path::Path::new(&manifest.artifact.name);
                 if artifact_name.file_name() != Some(artifact_name.as_os_str())
                     || manifest.artifact.name.contains(['/', '\\'])
                 {
+                    cleanup_download_files(&[&manifest_path]);
                     return Err(CoreError::InvalidArgument(
                         "nom d'artefact de mise a jour invalide".into(),
                     ));
                 }
                 let artifact_path = out.join(&manifest.artifact.name);
-                winclean_reference::download_https_file(&artifact_url, &artifact_path)?;
-                let publisher_thumbprint = resolve_publisher_thumbprint(
+                if let Err(error) =
+                    winclean_reference::download_https_file(&artifact_url, &artifact_path)
+                {
+                    cleanup_download_files(&[&manifest_path, &artifact_path]);
+                    return Err(error);
+                }
+                let publisher_thumbprint = match resolve_publisher_thumbprint(
                     EMBEDDED_PUBLISHER_THUMBPRINT,
                     publisher_thumbprint,
-                )?;
-                let verification = winclean_reference::verify_update_artifact(
+                ) {
+                    Ok(thumbprint) => thumbprint,
+                    Err(error) => {
+                        cleanup_download_files(&[&manifest_path, &artifact_path]);
+                        return Err(error);
+                    }
+                };
+                let verification = match winclean_reference::verify_update_artifact(
                     &manifest,
                     &artifact_path,
                     &publisher_thumbprint,
-                )?;
+                ) {
+                    Ok(verification) => verification,
+                    Err(error) => {
+                        cleanup_download_files(&[&manifest_path, &artifact_path]);
+                        return Err(error);
+                    }
+                };
                 println!("{}", serde_json::to_string_pretty(&verification)?);
                 println!("Artefact telecharge : {}", artifact_path.display());
                 Ok(())
@@ -576,7 +613,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_publisher_thumbprint;
+    use super::{cleanup_download_files, resolve_publisher_thumbprint};
 
     const THUMBPRINT: &str = "0123456789ABCDEF0123456789ABCDEF01234567";
 
@@ -610,5 +647,26 @@ mod tests {
             resolve_publisher_thumbprint(None, Some(THUMBPRINT.to_ascii_lowercase())).unwrap(),
             THUMBPRINT
         );
+    }
+
+    #[test]
+    fn download_cleanup_removes_partial_files_only() {
+        let root =
+            std::env::temp_dir().join(format!("winclean-download-cleanup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let manifest = root.join("update-manifest.json");
+        let artifact = root.join("update.msi");
+        let keep = root.join("keep.txt");
+        std::fs::write(&manifest, b"partial manifest").unwrap();
+        std::fs::write(&artifact, b"partial artifact").unwrap();
+        std::fs::write(&keep, b"keep").unwrap();
+
+        cleanup_download_files(&[&manifest, &artifact]);
+
+        assert!(!manifest.exists());
+        assert!(!artifact.exists());
+        assert!(keep.is_file());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

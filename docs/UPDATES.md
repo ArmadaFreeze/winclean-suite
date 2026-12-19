@@ -57,7 +57,8 @@ obligatoire avant toute connexion ou creation de dossier. Le dossier de sortie
 est resolu en chemin local absolu ; UNC, appareils et traversee sont refuses.
 Le manifeste est telecharge et valide avant l'artefact ; le nom d'artefact ne
 peut pas contenir de separateur de dossier. Cette commande ne lance aucune
-installation.
+installation. En cas d'echec du manifeste, de l'artefact ou de la verification,
+les fichiers partiels telecharges sont supprimes du dossier de sortie.
 
 ## Installation approuvee
 
