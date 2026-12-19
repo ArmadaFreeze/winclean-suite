@@ -18,6 +18,10 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Push-Location $root
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("winclean-vm-" + [guid]::NewGuid().ToString("N"))
 try {
+    if ([string]::IsNullOrWhiteSpace($IsoPath)) { throw "-IsoPath est obligatoire pour conserver l'empreinte SHA-256 de l'ISO de la campagne" }
+    $resolvedIsoPath = (Resolve-Path -LiteralPath $IsoPath -ErrorAction Stop).Path
+    if (-not (Test-Path -LiteralPath $resolvedIsoPath -PathType Leaf)) { throw "-IsoPath doit designer un fichier ISO existant" }
+
     $exe = (Resolve-Path $WincleanExe -ErrorAction Stop).Path
     $reportRoot = [IO.Path]::GetFullPath($ReportDir)
     New-Item -ItemType Directory -Force -Path $reportRoot | Out-Null
@@ -120,7 +124,7 @@ try {
         ubr = $systemInfo.ubr
         language = $systemInfo.language
         architecture = $systemInfo.architecture
-        iso_sha256 = if ($IsoPath) { (Get-FileHash (Resolve-Path $IsoPath).Path -Algorithm SHA256).Hash.ToLower() } else { $null }
+        iso_sha256 = (Get-FileHash -LiteralPath $resolvedIsoPath -Algorithm SHA256).Hash.ToLowerInvariant()
         info_report = [IO.Path]::GetFileName($infoPath)
         scan_report = [IO.Path]::GetFileName($scanPath)
         plan_report = [IO.Path]::GetFileName($planPath)
