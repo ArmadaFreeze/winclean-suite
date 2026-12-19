@@ -52,6 +52,16 @@ fn cleanup_download_files(paths: &[&Path]) {
     }
 }
 
+fn validate_download_destination(destination: &Path) -> Result<(), CoreError> {
+    if destination.exists() {
+        return Err(CoreError::PolicyViolation(format!(
+            "destination de telechargement deja existante : {}",
+            destination.display()
+        )));
+    }
+    Ok(())
+}
+
 #[derive(Parser)]
 #[command(
     name = "winclean",
@@ -477,6 +487,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 let out = orch::resolve_local_path(&out, "de telechargement")?;
                 std::fs::create_dir_all(&out)?;
                 let manifest_path = out.join("update-manifest.json");
+                validate_download_destination(&manifest_path)?;
                 if let Err(error) =
                     winclean_reference::download_https_file(&manifest_url, &manifest_path)
                 {
@@ -500,6 +511,10 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                     ));
                 }
                 let artifact_path = out.join(&manifest.artifact.name);
+                if let Err(error) = validate_download_destination(&artifact_path) {
+                    cleanup_download_files(&[&manifest_path]);
+                    return Err(error);
+                }
                 if let Err(error) =
                     winclean_reference::download_https_file(&artifact_url, &artifact_path)
                 {
@@ -613,7 +628,9 @@ fn run(cli: Cli) -> Result<(), CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cleanup_download_files, resolve_publisher_thumbprint};
+    use super::{
+        cleanup_download_files, resolve_publisher_thumbprint, validate_download_destination,
+    };
 
     const THUMBPRINT: &str = "0123456789ABCDEF0123456789ABCDEF01234567";
 
@@ -667,6 +684,20 @@ mod tests {
         assert!(!manifest.exists());
         assert!(!artifact.exists());
         assert!(keep.is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn download_destination_rejects_existing_file() {
+        let root =
+            std::env::temp_dir().join(format!("winclean-download-existing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let destination = root.join("update.msi");
+        std::fs::write(&destination, b"existing").unwrap();
+
+        assert!(validate_download_destination(&destination).is_err());
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }
