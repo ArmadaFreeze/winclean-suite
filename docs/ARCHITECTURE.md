@@ -1,7 +1,7 @@
 # Architecture technique
 
 Ce document decrit l'architecture de winclean Suite v0.1.0 et son alignement avec
-le cahier des charges (`docs/Cahier_des_charges_winclean_Suite_Rust.docx`).
+le cahier des charges (`docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md`).
 
 ## Vue d'ensemble
 
