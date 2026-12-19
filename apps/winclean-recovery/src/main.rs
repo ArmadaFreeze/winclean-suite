@@ -71,6 +71,48 @@ fn normalize_drive(input: &str) -> Result<String, CoreError> {
     Ok(trimmed.to_uppercase())
 }
 
+fn require_repair_approval(approve: bool) -> Result<(), CoreError> {
+    if approve {
+        Ok(())
+    } else {
+        Err(CoreError::PolicyViolation(
+            "consentement requis : relancer avec --approve apres revue de la cible".into(),
+        ))
+    }
+}
+
+fn validate_repair_target(
+    drive: &str,
+    windows_dir: &Path,
+    bitlocker: Option<&str>,
+) -> Result<(), CoreError> {
+    if !windows_dir.exists() {
+        return Err(CoreError::InvalidArgument(format!(
+            "installation Windows introuvable sur {drive}"
+        )));
+    }
+
+    let mounted = windows_dir
+        .join("System32")
+        .join("config")
+        .join("SYSTEM")
+        .is_file()
+        || windows_dir.join("explorer.exe").is_file();
+    if !mounted {
+        return Err(CoreError::PolicyViolation(format!(
+            "volume {drive} verrouille ou non monte : fournir la cle de recuperation via manage-bde -unlock puis verifier le montage"
+        )));
+    }
+
+    if bitlocker.is_some_and(|state| state == "verrouille") {
+        return Err(CoreError::PolicyViolation(format!(
+            "volume {drive} BitLocker verrouille : deverrouillage manuel requis"
+        )));
+    }
+
+    Ok(())
+}
+
 /// Interroge manage-bde en lecture seule et classe l'etat.
 fn bitlocker_state(drive: &str) -> Option<String> {
     let args = vec!["-status".to_string(), drive.to_string()];
@@ -178,12 +220,8 @@ fn main() {
             approve,
         }) => (|| -> Result<(), CoreError> {
             let drive = normalize_drive(&drive)?;
+            require_repair_approval(approve)?;
             let windows_dir = Path::new(&format!("{drive}\\Windows")).to_path_buf();
-            if !windows_dir.exists() {
-                return Err(CoreError::InvalidArgument(format!(
-                    "installation Windows introuvable sur {drive}"
-                )));
-            }
             if let Some(src) = &source {
                 if !src.is_absolute() {
                     return Err(CoreError::InvalidArgument(
@@ -191,13 +229,8 @@ fn main() {
                     ));
                 }
             }
-            if !approve {
-                println!(
-                    "Consentement requis : relancer avec --approve pour executer DISM /Image:{} /RestoreHealth.",
-                    windows_dir.display()
-                );
-                return Ok(());
-            }
+            let bitlocker = bitlocker_state(&drive);
+            validate_repair_target(&drive, &windows_dir, bitlocker.as_deref())?;
             println!(
                 "DISM /Image:{} /RestoreHealth en cours...",
                 windows_dir.display()
@@ -263,4 +296,57 @@ fn interactive() -> Result<(), CoreError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_drive_accepts_uppercase_and_lowercase() {
+        assert_eq!(normalize_drive("d:").unwrap(), "D:");
+        assert_eq!(normalize_drive("D:\\").unwrap(), "D:");
+    }
+
+    #[test]
+    fn normalize_drive_rejects_paths() {
+        assert!(normalize_drive("D:\\Windows").is_err());
+        assert!(normalize_drive("C").is_err());
+        assert!(normalize_drive("1:").is_err());
+    }
+
+    #[test]
+    fn repair_requires_explicit_approval() {
+        assert!(require_repair_approval(false).is_err());
+        assert!(require_repair_approval(true).is_ok());
+    }
+
+    #[test]
+    fn repair_rejects_missing_or_unmounted_windows_directory() {
+        let dir = std::env::temp_dir().join(format!("winclean-recovery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(validate_repair_target("D:", &dir, None).is_err());
+        std::fs::create_dir_all(dir.join("Windows")).unwrap();
+        assert!(validate_repair_target("D:", &dir.join("Windows"), None).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn repair_rejects_locked_bitlocker_volume() {
+        let dir = std::env::temp_dir().join(format!(
+            "winclean-recovery-bitlocker-{}",
+            std::process::id()
+        ));
+        let windows = dir.join("Windows");
+        let system32 = windows.join("System32").join("config");
+        std::fs::create_dir_all(&system32).unwrap();
+        std::fs::write(system32.join("SYSTEM"), b"test").unwrap();
+
+        assert!(validate_repair_target("D:", &windows, Some("verrouille")).is_err());
+        assert!(validate_repair_target("D:", &windows, Some("non chiffre")).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
