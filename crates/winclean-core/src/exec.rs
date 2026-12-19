@@ -76,12 +76,6 @@ pub fn run_tool(program: &str, args: &[String]) -> Result<CommandOutcome, CoreEr
 /// Verifie qu'un chemin est absolu, local et ne contient ni traversee, ni
 /// caractere ou nom de peripherique interdit par Windows.
 pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
-    if !path.is_absolute() {
-        return Err(CoreError::InvalidArgument(format!(
-            "le chemin doit etre absolu : {}",
-            path.display()
-        )));
-    }
     let text = path.to_string_lossy();
     let mut chars = text.chars();
     if matches!(
@@ -90,6 +84,16 @@ pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
     ) {
         return Err(CoreError::PolicyViolation(format!(
             "les chemins UNC ou d'appareil ne sont pas acceptes : {text}"
+        )));
+    }
+    let windows_absolute = text.len() >= 3
+        && text.as_bytes()[0].is_ascii_alphabetic()
+        && text.as_bytes()[1] == b':'
+        && matches!(text.as_bytes()[2], b'\\' | b'/');
+    if !path.is_absolute() && !windows_absolute {
+        return Err(CoreError::InvalidArgument(format!(
+            "le chemin doit etre absolu : {}",
+            path.display()
         )));
     }
     if text.chars().any(char::is_control) {

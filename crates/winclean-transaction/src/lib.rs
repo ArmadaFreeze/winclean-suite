@@ -247,6 +247,13 @@ fn resolve_journal_root(root: &Path) -> std::io::Result<PathBuf> {
             "dossier de journal vide",
         ));
     }
+    let raw = root.to_string_lossy();
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "chemin de journal UNC ou appareil interdit",
+        ));
+    }
     let resolved = if root.is_absolute() {
         root.to_path_buf()
     } else {

@@ -101,6 +101,9 @@ impl ReportBundle {
     pub fn to_html(&self) -> String {
         let s = &self.before.system;
         let summary = self.summarize();
+        let after_anomalies = summary.after_anomalies.to_string();
+        let repaired = summary.repaired.to_string();
+        let repair_rate = format!("{:.1} %", summary.repair_rate_percent);
         let mut html = String::new();
         html.push_str("<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\">");
         html.push_str("<title>winclean Suite - Rapport</title><style>");
@@ -160,13 +163,29 @@ impl ReportBundle {
         row(
             &mut html,
             "Anomalies apres",
-            &summary.after_anomalies.to_string(),
+            if self.after.is_some() {
+                &after_anomalies
+            } else {
+                "indisponible"
+            },
         );
-        row(&mut html, "Anomalies levees", &summary.repaired.to_string());
+        row(
+            &mut html,
+            "Anomalies levees",
+            if self.after.is_some() {
+                &repaired
+            } else {
+                "indisponible"
+            },
+        );
         row(
             &mut html,
             "Taux de reparation constate",
-            &format!("{:.1} %", summary.repair_rate_percent),
+            if self.after.is_some() {
+                &repair_rate
+            } else {
+                "indisponible"
+            },
         );
         row(
             &mut html,
@@ -190,6 +209,11 @@ impl ReportBundle {
             &summary.actions_failed.to_string(),
         );
         html.push_str("</table><p class=\"muted\">Un taux de 100 % n'est jamais affiche s'il reste des elements inconnus ou non pris en charge. ");
+        if self.after.is_none() {
+            html.push_str(
+                "Controle apres reparation indisponible : aucune correction n'est extrapolee.",
+            );
+        }
 
         html.push_str("</div>");
 
@@ -352,6 +376,24 @@ mod tests {
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("Resume avant / apres"));
+    }
+
+    #[test]
+    fn missing_after_scan_is_not_extrapolated() {
+        let issue = Issue::new(
+            "ISS-1",
+            "c",
+            ObjectClass::ComponentStore,
+            ResultState::Corrupted,
+            Severity::High,
+            Confidence::High,
+            "T",
+            "r",
+        );
+        let bundle = ReportBundle::new(ScanReport::new(system(), vec![issue], vec![]));
+        let html = bundle.to_html();
+        assert!(html.contains("indisponible"));
+        assert!(html.contains("aucune correction n'est extrapolee"));
     }
 
     #[test]

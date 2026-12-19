@@ -39,7 +39,9 @@ Construit un plan minimal a partir du rapport. `--source` exige un manifeste
 build, langue, signature) sinon le plan est refuse. Le chemin de source doit
 etre local et absolu. Lorsque `sha256` est renseigne (64 caracteres
 hexadecimaux), l'empreinte du fichier source est comparee avant d'accepter la
-source ; laisser `null` pour ne pas fournir d'empreinte.
+source ; laisser `null` pour ne pas fournir d'empreinte. Meme sans empreinte,
+le fichier source doit exister et etre un fichier local avant acceptation du
+plan de reparation.
 
 Exemple de manifeste de source :
 

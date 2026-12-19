@@ -217,6 +217,12 @@ while ($true) {
       if ($redirects -gt 10) { throw 'Trop de redirections HTTPS' }
       $next = New-Object System.Uri($current, $location)
       if ($next.Scheme -ine 'https') { throw 'Redirection non HTTPS refusee' }
+      if (-not [string]::IsNullOrEmpty($next.UserInfo)) { throw 'Redirection avec identifiants refusee' }
+      if (-not [string]::IsNullOrEmpty($next.Fragment)) { throw 'Redirection avec fragment refusee' }
+      $absoluteRedirect = $next.AbsoluteUri
+      if ($absoluteRedirect.IndexOf('\') -ge 0) { throw 'Redirection avec antislash refusee' }
+      if ($absoluteRedirect.IndexOf('#') -ge 0) { throw 'Redirection avec fragment refusee' }
+      if ($absoluteRedirect -match '[\s\p{C}]') { throw 'Redirection avec caractere ambigu refusee' }
       $current = $next
       continue
     }
@@ -604,6 +610,12 @@ pub fn ensure_repair_source(
     target: &SystemInfo,
     source: &SourceFingerprint,
 ) -> Result<(), CoreError> {
+    if !Path::new(&source.path).is_file() {
+        return Err(CoreError::InvalidSource(format!(
+            "fichier source introuvable ou invalide : {}",
+            source.path
+        )));
+    }
     match validate_source(target, source) {
         SourceCompatibility::Compatible => Ok(()),
         SourceCompatibility::DiagnosticOnly { reasons } => Err(CoreError::InvalidSource(format!(
@@ -724,6 +736,38 @@ mod tests {
         let mut s = source();
         s.signature_verified = false;
         assert!(ensure_repair_source(&system(), &s).is_err());
+    }
+
+    #[test]
+    fn missing_repair_source_is_rejected_without_sha256() {
+        let mut s = source();
+        s.sha256 = None;
+        s.path = std::env::temp_dir()
+            .join(format!(
+                "winclean-missing-source-{}.wim",
+                std::process::id()
+            ))
+            .to_string_lossy()
+            .to_string();
+        let _ = std::fs::remove_file(&s.path);
+        assert!(ensure_repair_source(&system(), &s).is_err());
+    }
+
+    #[test]
+    fn existing_repair_source_without_sha256_is_accepted() {
+        let root =
+            std::env::temp_dir().join(format!("winclean-existing-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("install.wim");
+        std::fs::write(&file, b"source test").unwrap();
+
+        let mut s = source();
+        s.sha256 = None;
+        s.path = file.to_string_lossy().to_string();
+        assert!(ensure_repair_source(&system(), &s).is_ok());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

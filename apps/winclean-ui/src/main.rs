@@ -122,9 +122,6 @@ impl wincleanApp {
             self.status = "Consentement explicite requis avant execution.".into();
             return;
         }
-        let Some(report) = self.report.clone() else {
-            return;
-        };
         self.busy = true;
         self.status = "Execution du plan approuve en arriere-plan...".into();
         self.log.clear();
@@ -134,10 +131,7 @@ impl wincleanApp {
             let result = (|| -> Result<ExecutionOutcome, winclean_core::CoreError> {
                 let backup = PathBuf::from("backups");
                 let journal = PathBuf::from("journal");
-                let mut bundle = orch::execute_plan(&plan, true, &backup, &journal)?;
-                if bundle.after.is_none() {
-                    bundle.after = Some(report);
-                }
+                let bundle = orch::execute_plan(&plan, true, &backup, &journal)?;
                 let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
                 let json = PathBuf::from(format!("reports/winclean-rapport-{stamp}.json"));
                 let html = PathBuf::from(format!("reports/winclean-rapport-{stamp}.html"));
@@ -145,6 +139,12 @@ impl wincleanApp {
                     format!("Rapport JSON : {}", json.display()),
                     format!("Rapport HTML : {}", html.display()),
                 ];
+                if bundle.after.is_none() {
+                    log.push(
+                        "Avertissement : controle apres reparation indisponible ; aucun taux de correction n'est extrapole."
+                            .into(),
+                    );
+                }
                 if let Err(error) = bundle.write_json(&json) {
                     log.push(format!("Avertissement : rapport JSON non ecrit : {error}"));
                 }
@@ -429,13 +429,25 @@ impl wincleanApp {
                 ui.label(s.before_anomalies.to_string());
                 ui.end_row();
                 ui.label("Anomalies apres");
-                ui.label(s.after_anomalies.to_string());
+                ui.label(if bundle.after.is_some() {
+                    s.after_anomalies.to_string()
+                } else {
+                    "indisponible".into()
+                });
                 ui.end_row();
                 ui.label("Anomalies levees");
-                ui.label(s.repaired.to_string());
+                ui.label(if bundle.after.is_some() {
+                    s.repaired.to_string()
+                } else {
+                    "indisponible".into()
+                });
                 ui.end_row();
                 ui.label("Taux de reparation constate");
-                ui.label(format!("{:.1} %", s.repair_rate_percent));
+                ui.label(if bundle.after.is_some() {
+                    format!("{:.1} %", s.repair_rate_percent)
+                } else {
+                    "indisponible".into()
+                });
                 ui.end_row();
                 ui.label("Intervention humaine requise");
                 ui.label(s.manual_needed.to_string());
