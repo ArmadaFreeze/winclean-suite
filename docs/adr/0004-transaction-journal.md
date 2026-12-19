@@ -24,6 +24,6 @@ SQLite est facultatif selon le cahier des charges et ne doit pas etre obligatoir
 
 ## Consequences
 
-- Aucune base de donnees requise pour reparer ; `rusqlite` reste optionnel (feature `sqlite`).
+- Aucune base de donnees requise pour reparer ; SQLite et `rusqlite` ont ete retires des dependances.
 - L'historique est lisible par un humain et exploitable par outil.
 - Le rollback generique des operations servicing n'est pas promis.
