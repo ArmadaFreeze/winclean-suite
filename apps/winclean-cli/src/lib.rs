@@ -323,28 +323,6 @@ pub fn execute_plan(
             "consentement explicite requis : relancer avec --approve apres revue du plan".into(),
         ));
     }
-    policy::check_admin(
-        &plan
-            .actions
-            .first()
-            .cloned()
-            .unwrap_or_else(|| winclean_core::models::RepairAction {
-                id: "none".into(),
-                title: "aucune action".into(),
-                description: String::new(),
-                target: String::new(),
-                source: None,
-                tool: ActionTool::Informational,
-                risk: winclean_core::models::RiskLevel::Low,
-                requires_admin: false,
-                requires_reboot: false,
-                requires_explicit_consent: false,
-                requires_backup: false,
-                rollback: RollbackCapability::Available,
-                related_issue_ids: vec![],
-            }),
-        plan.system.is_admin,
-    )?;
     if plan.actions.iter().any(|a| a.requires_admin) && !plan.system.is_admin {
         return Err(CoreError::PolicyViolation(
             "privileges administrateur requis pour executer ce plan".into(),
@@ -352,6 +330,8 @@ pub fn execute_plan(
     }
     policy::check_reboot_pending(&plan.system)?;
     policy::check_free_space(&plan.system)?;
+    let current = winclean_windows::collect_system_info();
+    check_current_execution_policy(plan, &current)?;
     for action in &plan.actions {
         policy::ensure_no_automatic_deletion(action)?;
         validate_action_sources(action)?;
@@ -459,6 +439,20 @@ pub fn execute_plan(
     bundle.outcomes = outcomes;
     bundle.after = after;
     Ok(bundle)
+}
+
+fn check_current_execution_policy(
+    plan: &RepairPlan,
+    current: &winclean_core::models::SystemInfo,
+) -> Result<(), CoreError> {
+    if plan.actions.iter().any(|a| a.requires_admin) && !current.is_admin {
+        return Err(CoreError::PolicyViolation(
+            "privileges administrateur requis pour executer ce plan (etat courant)".into(),
+        ));
+    }
+    policy::check_reboot_pending(current)?;
+    policy::check_free_space(current)?;
+    Ok(())
 }
 
 fn validate_action_sources(action: &winclean_core::models::RepairAction) -> Result<(), CoreError> {
@@ -601,4 +595,57 @@ fn run_action(
 pub fn export_scan_html(report: &ScanReport, path: &Path) -> Result<(), CoreError> {
     let bundle = ReportBundle::new(report.clone());
     bundle.write_html(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winclean_core::models::SystemInfo;
+
+    fn healthy_system() -> SystemInfo {
+        SystemInfo {
+            product_name: "Windows 11".into(),
+            edition: "Pro".into(),
+            display_version: "23H2".into(),
+            build: 22631,
+            ubr: 3000,
+            architecture: "x64".into(),
+            language: "fr-FR".into(),
+            windows_dir: "C:\\Windows".into(),
+            system_drive: "C:".into(),
+            free_bytes: 50 * 1024 * 1024 * 1024,
+            total_bytes: 200 * 1024 * 1024 * 1024,
+            ram_bytes: 16 * 1024 * 1024 * 1024,
+            is_admin: true,
+            reboot_pending: false,
+            bitlocker_status: None,
+            captured_at_utc: "2026-12-18T00:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn current_policy_rejects_non_admin_even_if_plan_claimed_admin() {
+        let snapshot = healthy_system();
+        let plan = build_plan(&snapshot, &[], None);
+        let mut current = healthy_system();
+        current.is_admin = false;
+        assert!(check_current_execution_policy(&plan, &current).is_err());
+
+        current.is_admin = true;
+        assert!(check_current_execution_policy(&plan, &current).is_ok());
+    }
+
+    #[test]
+    fn current_policy_rejects_reboot_pending_or_low_free_space() {
+        let snapshot = healthy_system();
+        let plan = build_plan(&snapshot, &[], None);
+
+        let mut current = healthy_system();
+        current.reboot_pending = true;
+        assert!(check_current_execution_policy(&plan, &current).is_err());
+
+        let mut current = healthy_system();
+        current.free_bytes = policy::MIN_FREE_BYTES - 1;
+        assert!(check_current_execution_policy(&plan, &current).is_err());
+    }
 }
