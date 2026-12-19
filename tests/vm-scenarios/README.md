@@ -19,10 +19,10 @@ ou de donnees personnelles dans le depot.
 
 ## Automatisation reproductible
 
-Sur une VM Windows avec `winclean.exe` compile dans `target\\release`, lancer :
+Sur une VM Windows avec `winclean.exe` compile dans `target\release`, lancer :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tests\\vm-scenarios\\run.ps1 -IsoPath E:\\Windows.iso
+powershell -ExecutionPolicy Bypass -File tests\vm-scenarios\run.ps1 -IsoPath E:\Windows.iso
 ```
 
 `-IsoPath` est obligatoire et doit designer un fichier existant : l'empreinte
@@ -31,7 +31,7 @@ Le runner execute `info`, `scan --drivers`, `plan` et, si fourni, `sources verif
 Il ne cree, ne restaure ni n'execute aucune reparation. Les sorties brutes sont
 traitees dans un repertoire temporaire unique puis supprimees ; seuls les JSON UTF-8
 sans BOM anonymises, le rapport HTML regenere et les metadonnees de campagne restent
-dans `tests\\vm-scenarios\\reports`. Le runner masque les chemins du dossier Windows,
+dans `tests\vm-scenarios\reports`. Le runner masque les chemins du dossier Windows,
 les profils utilisateurs et les identifiants locaux connus. Inspecter les rapports
 avant partage : l'anonymisation automatisee ne remplace pas une verification humaine.
 
