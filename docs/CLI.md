@@ -57,14 +57,18 @@ Exemple de manifeste de source :
 }
 ```
 
-### `winclean repair --plan <plan.json> --approve [--dry-run]`
+### `winclean repair --plan <plan.json> --approve [--dry-run] [--backup-dir <dossier>] [--journal-dir <dossier>] [--report-dir <dossier>]`
 
 Execute le plan approuve :
-- cree une transaction dans `journal/` (defaut) ;
-- exporte pilotes et/ou cles de registre dans `backups/` (defaut) ;
+- cree une transaction dans `journal/` (defaut, surcharge par `--journal-dir`) ;
+- exporte pilotes et/ou cles de registre dans `backups/` (defaut, surcharge par `--backup-dir`) ;
 - execute DISM/SFC/PnPUtil/reg avec arguments separes ;
 - enregistre chaque etape et sa sortie complete ;
-- relance un scan de verification et ecrit un rapport avant/apres dans `reports/`.
+- relance un scan de verification et ecrit un rapport avant/apres dans `reports/`
+  (defaut, surcharge par `--report-dir`).
+
+Les dossiers de sauvegarde et de journal sont resolus puis valides comme chemins
+locaux absolus : UNC, appareils, traversee et noms reserves sont refuses.
 
 Sans `--approve`, la commande s'arrete avec un message explicite. `--dry-run`
 affiche le plan sans rien executer.
