@@ -24,7 +24,7 @@
 - `cargo fmt --all -- --check`: OK
 - CI green on GitHub (latest run success: Build Windows x64 + Qualite)
 - Phase 0/1 implemented; Phase 2 in progress: cargo-deny, Cargo metadata SBOM, Authenticode-signed release binaries/MSI (requires repository secrets), and WiX MSI are configured.
-- Signed update verification, HTTPS download, and explicit approved MSI installation are implemented for Windows Authenticode artifacts. VM validation scenarios remain.
+- Signed update verification, HTTPS download, explicit approved MSI installation, and the VM read-only campaign runner are implemented. Hardware/VM execution and acceptance remain.
 - GitHub repo: https://github.com/ArmadaFreeze/winrepair-suite (main, public)
 
 ## Prochaine étape

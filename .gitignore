@@ -5,6 +5,7 @@
 /dist/
 /out/
 /reports/
+/tests/vm-scenarios/reports/
 /backups/
 *.db
 *.sqlite

@@ -16,3 +16,16 @@ Environnements obligatoires (section 17 du cahier des charges) :
 Chaque campagne doit conserver : edition, langue, build, UBR, hash SHA-256 de l'ISO,
 et les rapports JSON anonymises. Ne jamais fournir de cle produit, de cle BitLocker
 ou de donnees personnelles dans le depot.
+
+## Automatisation reproductible
+
+Sur une VM Windows avec `winclean.exe` compile dans `target\release`, lancer :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\vm-scenarios\run.ps1 -IsoPath E:\Windows.iso
+```
+
+Le runner cree uniquement des rapports dans `tests\vm-scenarios\reports`. Il execute
+`info`, `scan --drivers`, `plan` et, si fournit, `sources verify`. Il ne cree, restaure
+ni execute aucune reparation. Les campagnes DISM/SFC, WinPE, BitLocker et materiel
+restent des campagnes controlees et manuelles, avec snapshot ou backup avant reprise.
