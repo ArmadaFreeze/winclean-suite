@@ -28,6 +28,10 @@ tout volume verrouille par BitLocker et toute commande sans `--approve`.
 Le deverrouillage reste une operation utilisateur manuelle via `manage-bde`;
 aucune cle ou mot de passe n'est accepte par le binaire.
 
+Lorsqu'une source est fournie, elle doit etre un fichier absolu existant
+(`E:\sources\install.wim`). Une source relative, un dossier ou un chemin absent
+est refuse avant l'invocation de DISM.
+
 ## Creation du media (Windows ADK)
 
 1. Installer le **Windows ADK** et le module **Windows PE add-on** sur un poste admin.

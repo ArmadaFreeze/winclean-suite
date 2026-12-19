@@ -71,6 +71,21 @@ fn normalize_drive(input: &str) -> Result<String, CoreError> {
     Ok(trimmed.to_uppercase())
 }
 
+fn validate_recovery_source(source: &Path) -> Result<(), CoreError> {
+    if !source.is_absolute() {
+        return Err(CoreError::InvalidArgument(
+            "source absolue requise (ex. E:\\sources\\install.wim)".into(),
+        ));
+    }
+    if !source.is_file() {
+        return Err(CoreError::InvalidArgument(format!(
+            "fichier source introuvable ou invalide : {}",
+            source.display()
+        )));
+    }
+    Ok(())
+}
+
 fn require_repair_approval(approve: bool) -> Result<(), CoreError> {
     if approve {
         Ok(())
@@ -223,11 +238,7 @@ fn main() {
             require_repair_approval(approve)?;
             let windows_dir = Path::new(&format!("{drive}\\Windows")).to_path_buf();
             if let Some(src) = &source {
-                if !src.is_absolute() {
-                    return Err(CoreError::InvalidArgument(
-                        "source absolue requise (ex. E:\\sources\\install.wim)".into(),
-                    ));
-                }
+                validate_recovery_source(src)?;
             }
             let bitlocker = bitlocker_state(&drive);
             validate_repair_target(&drive, &windows_dir, bitlocker.as_deref())?;
@@ -329,6 +340,26 @@ mod tests {
         assert!(validate_repair_target("D:", &dir, None).is_err());
         std::fs::create_dir_all(dir.join("Windows")).unwrap();
         assert!(validate_repair_target("D:", &dir.join("Windows"), None).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovery_source_requires_absolute_path() {
+        assert!(validate_recovery_source(Path::new("sources\\install.wim")).is_err());
+    }
+
+    #[test]
+    fn recovery_source_requires_regular_file() {
+        let dir =
+            std::env::temp_dir().join(format!("winclean-recovery-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert!(validate_recovery_source(&dir).is_err());
+        let source = dir.join("install.wim");
+        std::fs::write(&source, b"test").unwrap();
+        assert!(validate_recovery_source(&source).is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
