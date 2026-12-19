@@ -90,7 +90,7 @@ cargo run -p winclean-ui --release
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
 - Les mises a jour disposent de commandes locales de verification, telechargement HTTPS et installation MSI approuvee par `--approve`.
-- L'interface graphique execute le scan dans un thread en arriere-plan ; l'execution du plan approuve reste synchrone.
+- L'interface graphique execute le scan et l'execution du plan approuve dans des threads en arriere-plan ; le consentement explicite et le controle administrateur restent requis.
 
 ### Licence
 
