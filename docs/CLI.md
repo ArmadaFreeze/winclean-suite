@@ -94,6 +94,13 @@ vers un dossier absolu verifie.
 
 Audit des regles documentees + inventaire des ruches ; export/sauvegarde d'une cle.
 
+### `winclean update verify --manifest <update.json> --signature <signature.hex> --public-key <key.hex>`
+
+Verifie une mise a jour avant installation. Les trois fichiers doivent etre locaux.
+Le manifeste JSON doit contenir `version` et `sha256`. La signature et la cle
+publique sont encodees en hexadecimal (64 et 32 octets). Aucune mise a jour n'est
+telechargee ou installee automatiquement.
+
 ## Codes de sortie
 
 - `0` : succes.

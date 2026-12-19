@@ -18,6 +18,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Compilation release
         run: cargo build --workspace --release
+      - name: SBOM cargo metadata
+        shell: pwsh
+        run: cargo metadata --format-version 1 --locked | Out-File -Encoding utf8 dist-sbom.cargo.json
+      - name: Politique des dependances
+        run: cargo install cargo-deny --locked && cargo deny check
       - name: Assemblage et empreintes SHA-256
         shell: pwsh
         run: |
@@ -33,6 +38,25 @@ jobs:
           }
           Copy-Item README.md dist\
           Copy-Item LICENSE dist\
+          Copy-Item dist-sbom.cargo.json dist\
+      - name: Signature de code
+        if: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $cert = Join-Path $env:RUNNER_TEMP "winclean.pfx"
+          [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          Get-ChildItem dist\*.exe | ForEach-Object {
+            & signtool sign /fd SHA256 /f $cert /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Build WiX installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.*
+          wix build wix/winclean.wxs -d release=target/release -o dist/winclean-setup.msi
       - name: Publication
         uses: softprops/action-gh-release@v2
         with:

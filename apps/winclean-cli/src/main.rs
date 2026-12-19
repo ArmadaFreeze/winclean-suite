@@ -2,6 +2,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use serde::Deserialize;
 use winclean_cli as orch;
 use winclean_core::error::CoreError;
 use winclean_core::plan::summarize;
@@ -99,6 +101,11 @@ enum Commands {
         #[command(subcommand)]
         command: RegistryCommands,
     },
+    /// Verifie une mise a jour signee avant son installation
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommands,
+    },
 }
 
 #[derive(Subcommand)]
@@ -123,6 +130,80 @@ enum RegistryCommands {
     Audit,
     /// Sauvegarde une cle de registre (rm .reg export)
     Export { key: String, out: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum UpdateCommands {
+    /// Verifie la signature Ed25519 d'un manifeste de mise a jour
+    Verify {
+        manifest: PathBuf,
+        /// Signature Ed25519 hexadecimale (64 octets)
+        #[arg(long)]
+        signature: PathBuf,
+        /// Cle publique Ed25519 hexadecimale (32 octets)
+        #[arg(long)]
+        public_key: PathBuf,
+    },
+}
+
+#[derive(Deserialize)]
+struct UpdateManifest {
+    version: String,
+    sha256: String,
+}
+
+fn read_hex_file(path: &PathBuf, expected_len: usize) -> Result<Vec<u8>, CoreError> {
+    let text = std::fs::read_to_string(path)?;
+    let bytes = hex::decode(text.trim())
+        .map_err(|_| CoreError::PolicyViolation("contenu hexadecimal invalide".into()))?;
+    if bytes.len() != expected_len {
+        return Err(CoreError::PolicyViolation(format!(
+            "valeur hexadecimal attendue sur {} octets",
+            expected_len
+        )));
+    }
+    Ok(bytes)
+}
+
+fn verify_update(
+    manifest: &PathBuf,
+    signature: &PathBuf,
+    public_key: &PathBuf,
+) -> Result<(), CoreError> {
+    let manifest_bytes = std::fs::read(manifest)?;
+    let parsed: UpdateManifest = serde_json::from_slice(&manifest_bytes)?;
+    if parsed.version.trim().is_empty()
+        || parsed.sha256.trim().len() != 64
+        || !parsed.sha256.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        return Err(CoreError::PolicyViolation(
+            "manifeste de mise a jour invalide".into(),
+        ));
+    }
+
+    let public_key_bytes = read_hex_file(public_key, 32)?;
+    let signature_bytes = read_hex_file(signature, 64)?;
+    let key = VerifyingKey::from_bytes(
+        public_key_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| CoreError::PolicyViolation("cle publique invalide".into()))?,
+    )
+    .map_err(|_| CoreError::PolicyViolation("cle publique invalide".into()))?;
+    let signature = Signature::from_bytes(
+        signature_bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| CoreError::PolicyViolation("signature invalide".into()))?,
+    );
+    key.verify(&manifest_bytes, &signature)
+        .map_err(|_| CoreError::PolicyViolation("signature de mise a jour invalide".into()))?;
+
+    println!(
+        "Mise a jour valide : version {}, SHA-256 {}",
+        parsed.version, parsed.sha256
+    );
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -369,5 +450,74 @@ fn run(cli: Cli) -> Result<(), CoreError> {
                 Ok(())
             }
         },
+        Commands::Update { command } => match command {
+            UpdateCommands::Verify {
+                manifest,
+                signature,
+                public_key,
+            } => verify_update(&manifest, &signature, &public_key),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    #[test]
+    fn signed_update_manifest_is_verified() {
+        use std::fs;
+
+        let dir = std::env::temp_dir().join(format!("winclean-update-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let manifest = dir.join("update.json");
+        let manifest_bytes = br#"{"version":"0.2.0","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#;
+        fs::write(&manifest, manifest_bytes).unwrap();
+
+        let signing_key = SigningKey::from_bytes(&[42; 32]);
+        let signature = signing_key.sign(manifest_bytes);
+        let public_key = dir.join("public-key.hex");
+        let signature_hex = dir.join("signature.hex");
+        fs::write(
+            &public_key,
+            hex::encode(signing_key.verifying_key().as_bytes()),
+        )
+        .unwrap();
+        fs::write(&signature_hex, hex::encode(signature.to_bytes())).unwrap();
+
+        assert!(verify_update(&manifest, &signature_hex, &public_key).is_ok());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tampered_update_signature_is_rejected() {
+        use std::fs;
+
+        let dir = std::env::temp_dir().join(format!("winclean-update-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let manifest = dir.join("update.json");
+        let manifest_bytes = br#"{"version":"0.2.0","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}"#;
+        fs::write(&manifest, manifest_bytes).unwrap();
+
+        let signing_key = SigningKey::from_bytes(&[43; 32]);
+        let public_key = dir.join("public-key.hex");
+        fs::write(
+            &public_key,
+            hex::encode(signing_key.verifying_key().as_bytes()),
+        )
+        .unwrap();
+
+        let signature = dir.join("signature.hex");
+        fs::write(&signature, "00".repeat(64)).unwrap();
+
+        assert!(verify_update(&manifest, &signature, &public_key).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

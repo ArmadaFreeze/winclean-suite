@@ -27,6 +27,14 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace
+      - name: Politique des dependances
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+      - name: SBOM cargo metadata
+        shell: pwsh
+        run: cargo metadata --format-version 1 --locked | Out-File -Encoding utf8 dist-sbom.cargo.json
 
   build-x64:
     name: Build Windows x64

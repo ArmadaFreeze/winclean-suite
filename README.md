@@ -87,7 +87,7 @@ cargo run -p winclean-ui --release
 - Disques defaillants, pannes materiel, infections actives et sources absentes/incompatibles : hors perimetre.
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
-- Installateur signe, mises a jour signees et SBOM : phases ulterieures.
+- La CLI peut verifier les manifestes de mise a jour Ed25519 signees.
 - L'interface graphique execute le scan dans le thread principal (prototype) ; la version finale utilisera des taches en arriere-plan.
 
 ### Licence

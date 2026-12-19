@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="winclean Suite"
+    Manufacturer="ArmadaFreeze"
+    Version="0.1.0"
+    UpgradeCode="{B82BF7C6-8FA7-4E1A-AF6B-4F3A4D8D9B11}"
+    Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of winclean Suite is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="winclean Suite" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="wincleanFiles" Directory="INSTALLFOLDER">
+      <Component>
+        <File Id="wincleanExe" Source="!(bindpath.release)\winclean.exe" />
+      </Component>
+      <Component>
+        <File Id="wincleanUiExe" Source="!(bindpath.release)\winclean-ui.exe" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Complete" Level="1">
+      <ComponentGroupRef Id="wincleanFiles" />
+    </Feature>
+  </Package>
+</Wix>
