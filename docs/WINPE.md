@@ -23,6 +23,10 @@ winclean-recovery repair --drive D: [--source E:\sources\install.wim] --approve
 winclean-recovery            (menu interactif)
 ```
 
+Lorsqu'une source est fournie, elle doit etre un fichier absolu existant
+(`E:\sources\install.wim`). Une source relative, un dossier ou un chemin absent
+est refuse avant l'invocation de DISM.
+
 ## Creation du media (Windows ADK)
 
 1. Installer le **Windows ADK** et le module **Windows PE add-on** sur un poste admin.
