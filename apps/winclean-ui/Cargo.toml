@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "Interface graphique native winclean Suite (egui/eframe)"
 repository.workspace = true
+publish = false
 
 [dependencies]
 chrono.workspace = true
