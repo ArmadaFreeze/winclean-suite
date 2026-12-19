@@ -610,6 +610,12 @@ pub fn ensure_repair_source(
     target: &SystemInfo,
     source: &SourceFingerprint,
 ) -> Result<(), CoreError> {
+    if !Path::new(&source.path).is_file() {
+        return Err(CoreError::InvalidSource(format!(
+            "fichier source introuvable ou invalide : {}",
+            source.path
+        )));
+    }
     match validate_source(target, source) {
         SourceCompatibility::Compatible => Ok(()),
         SourceCompatibility::DiagnosticOnly { reasons } => Err(CoreError::InvalidSource(format!(
@@ -729,6 +735,20 @@ mod tests {
     fn unsigned_source_is_rejected() {
         let mut s = source();
         s.signature_verified = false;
+        assert!(ensure_repair_source(&system(), &s).is_err());
+    }
+
+    #[test]
+    fn missing_repair_source_is_rejected_without_sha256() {
+        let mut s = source();
+        s.sha256 = None;
+        s.path = std::env::temp_dir()
+            .join(format!(
+                "winclean-missing-source-{}.wim",
+                std::process::id()
+            ))
+            .to_string_lossy()
+            .to_string();
         assert!(ensure_repair_source(&system(), &s).is_err());
     }
 
