@@ -287,7 +287,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&inventory)?);
             } else {
-                println!("Inventaire des residus (lecture seule ; aucune suppression)." );
+                println!("Inventaire des residus (lecture seule ; aucune suppression).");
                 for entry in &inventory.entries {
                     let status = match entry.status {
                         orch::residues::ResidueScanStatus::Scanned => "analyse",
