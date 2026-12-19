@@ -161,7 +161,10 @@ fn update_download_without_approval_is_refused_before_creating_output() {
         .expect("lancer winclean");
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(!out.exists(), "aucun dossier ne doit etre cree sans approbation");
+    assert!(
+        !out.exists(),
+        "aucun dossier ne doit etre cree sans approbation"
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("--approve"), "stderr: {stderr}");
 }
