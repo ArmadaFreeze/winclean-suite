@@ -109,11 +109,12 @@ la variable `WINCLEAN_PUBLISHER_THUMBPRINT`, qui fournit l'ancre integree a la
 release. Lorsqu'une ancre est integree, fournir une empreinte sur la ligne de
 commande ne peut pas la remplacer : toute valeur differente est refusee.
 
-### `winclean update download --manifest-url <URL HTTPS> --artifact-url <URL HTTPS> --out <dossier>`
+### `winclean update download --manifest-url <URL HTTPS> --artifact-url <URL HTTPS> --out <dossier> --approve`
 
-Telecharge explicitement dans un dossier local le manifeste puis l'artefact, puis
-effectue les memes controles SHA-256 et Authenticode. Les URL doivent utiliser HTTPS.
-Cette commande ne lance aucune installation.
+Telecharge dans un dossier local le manifeste puis l'artefact, puis effectue les
+memes controles SHA-256 et Authenticode. Les URL doivent utiliser HTTPS et
+`--approve` est obligatoire avant toute connexion ou creation de dossier. Cette
+commande ne lance aucune installation.
 
 ### `winclean update install --manifest <manifest.json> --artifact <artefact.msi> --approve`
 
