@@ -17,6 +17,11 @@ chemin local absolu ; les chemins UNC, appareils et traversees sont refuses.
 - `run` : traite la file, puis surveille le dossier. `--once` fait une seule passe.
 - `status` : affiche le nombre de taches en attente, de resultats et de taches terminees.
 
+Si le deplacement d'une tache vers `done/` ou `rejected/` echoue, l'agent signale
+l'erreur et s'arrete au lieu de poursuivre silencieusement. La tache reste dans la
+file. Si un resultat a deja ete ecrit, l'agent refuse de reexecuter la tache au
+prochain lancement et la met en quarantaine (`rejected/`) pour examen manuel.
+
 ## Dossiers
 
 | Dossier | Contenu |
