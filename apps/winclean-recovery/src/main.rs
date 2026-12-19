@@ -128,21 +128,85 @@ fn validate_repair_target(
 fn bitlocker_state(drive: &str) -> Option<String> {
     let args = vec!["-status".to_string(), drive.to_string()];
     let outcome = winclean_core::exec::run_tool("manage-bde.exe", &args).ok()?;
-    let text = format!("{}\n{}", outcome.stdout, outcome.stderr).to_lowercase();
-    if text.contains("fully decrypted")
-        || text.contains("entierement dechiffre")
-        || text.contains("entièrement déchiffré")
+    classify_bitlocker_status(&outcome.stdout, &outcome.stderr, outcome.success())
+}
+
+fn fold_text(input: &str) -> String {
+    input
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ß' => 's',
+            other => other,
+        })
+        .collect()
+}
+
+/// Classe la sortie de `manage-bde -status` sans confondre `Unlocked` avec `Locked`
+/// ni `Deverrouille` avec `Verrouille`.
+fn classify_bitlocker_status(stdout: &str, stderr: &str, success: bool) -> Option<String> {
+    let folded = fold_text(&format!("{stdout}\n{stderr}"));
+    let words: Vec<&str> = folded
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has_word = |candidates: &[&str]| words.iter().any(|word| candidates.contains(word));
+
+    if [
+        "fully decrypted",
+        "entierement dechiffre",
+        "vollstandig entschlusselt",
+        "completamente descifrado",
+        "totalmente descifrado",
+        "completamente decrittografato",
+        "totalmente descriptografado",
+        "totalmente desencriptado",
+        "volledig ontsleuteld",
+    ]
+    .iter()
+    .any(|phrase| folded.contains(phrase))
     {
-        Some("non chiffre".into())
-    } else if text.contains("locked") || text.contains("verrouille") || text.contains("verrouillé")
+        return Some("non chiffre".into());
+    }
+
+    if has_word(&[
+        "locked",
+        "verrouille",
+        "verrouillee",
+        "gesperrt",
+        "bloqueado",
+        "bloqueada",
+        "bloccato",
+        "bloccata",
+        "vergrendeld",
+    ]) {
+        return Some("verrouille".into());
+    }
+
+    if [
+        "protection on",
+        "protection active",
+        "proteccion activada",
+        "protezione attivata",
+        "protecao ativada",
+        "schutz aktiviert",
+        "beveiliging ingeschakeld",
+    ]
+    .iter()
+    .any(|phrase| folded.contains(phrase))
     {
-        Some("verrouille".into())
-    } else if text.contains("protection on")
-        || text.contains("protection active")
-        || text.contains("protection activée")
-    {
-        Some("chiffre (deverrouille dans WinPE)".into())
-    } else if outcome.success() {
+        return Some("chiffre (deverrouille dans WinPE)".into());
+    }
+
+    if success {
         Some("etat indetermine".into())
     } else {
         None
@@ -364,6 +428,81 @@ mod tests {
     }
 
     #[test]
+    fn bitlocker_status_distinguishes_unlocked_from_locked() {
+        let english_unlocked = "\
+Conversion Status:    Fully Encrypted
+Percentage Encrypted: 100.0%
+Protection Status:    Protection On
+Lock Status:          Unlocked
+";
+        assert_eq!(
+            classify_bitlocker_status(english_unlocked, "", true).as_deref(),
+            Some("chiffre (deverrouille dans WinPE)")
+        );
+
+        let french_unlocked = "\
+État de la conversion : Entièrement chiffré
+État de la protection : Protection activée
+État du verrouillage : Déverrouillé
+";
+        assert_eq!(
+            classify_bitlocker_status(french_unlocked, "", true).as_deref(),
+            Some("chiffre (deverrouille dans WinPE)")
+        );
+
+        let english_locked = "Protection Status: Protection On\nLock Status: Locked\n";
+        assert_eq!(
+            classify_bitlocker_status(english_locked, "", true).as_deref(),
+            Some("verrouille")
+        );
+
+        let french_locked =
+            "État de la protection : Protection activée\nÉtat du verrouillage : Verrouillé\n";
+        assert_eq!(
+            classify_bitlocker_status(french_locked, "", true).as_deref(),
+            Some("verrouille")
+        );
+
+        let german_unlocked = "Schutzstatus: Schutz aktiviert\nSperrstatus: Entsperrt\n";
+        assert_eq!(
+            classify_bitlocker_status(german_unlocked, "", true).as_deref(),
+            Some("chiffre (deverrouille dans WinPE)")
+        );
+    }
+
+    #[test]
+    fn bitlocker_status_detects_decrypted_and_unknown_states() {
+        let english_plain = "\
+Conversion Status:    Fully Decrypted
+Percentage Encrypted: 0.0%
+Protection Status:    Protection Off
+Lock Status:          Unlocked
+";
+        assert_eq!(
+            classify_bitlocker_status(english_plain, "", true).as_deref(),
+            Some("non chiffre")
+        );
+
+        let french_plain = "État de la conversion : Entièrement déchiffré\n";
+        assert_eq!(
+            classify_bitlocker_status(french_plain, "", true).as_deref(),
+            Some("non chiffre")
+        );
+
+        let german_plain = "Konvertierungsstatus: Vollständig entschlüsselt\n";
+        assert_eq!(
+            classify_bitlocker_status(german_plain, "", true).as_deref(),
+            Some("non chiffre")
+        );
+
+        assert_eq!(
+            classify_bitlocker_status("Sortie inhabituelle", "", true).as_deref(),
+            Some("etat indetermine")
+        );
+        assert_eq!(classify_bitlocker_status("", "outil absent", false), None);
+    }
+
+    #[test]
     fn repair_rejects_locked_bitlocker_volume() {
         let dir = std::env::temp_dir().join(format!(
             "winclean-recovery-bitlocker-{}",
@@ -376,6 +515,10 @@ mod tests {
 
         assert!(validate_repair_target("D:", &windows, Some("verrouille")).is_err());
         assert!(validate_repair_target("D:", &windows, Some("non chiffre")).is_ok());
+        assert!(
+            validate_repair_target("D:", &windows, Some("chiffre (deverrouille dans WinPE)"))
+                .is_ok()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
