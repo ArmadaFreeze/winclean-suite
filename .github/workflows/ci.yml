@@ -16,6 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Installer Rust stable
+- name: Afficher la version Rust
+        run: rustc --version
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
