@@ -140,6 +140,33 @@ fn update_install_without_approval_is_refused_before_file_access() {
 }
 
 #[test]
+fn update_download_without_approval_is_refused_before_creating_output() {
+    let out = std::env::temp_dir().join(format!(
+        "winclean-update-no-approval-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    let output = Command::new(env!("CARGO_BIN_EXE_winclean"))
+        .args([
+            "update",
+            "download",
+            "--manifest-url",
+            "https://example.invalid/update-manifest.json",
+            "--artifact-url",
+            "https://example.invalid/update.msi",
+            "--out",
+        ])
+        .arg(&out)
+        .output()
+        .expect("lancer winclean");
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!out.exists(), "aucun dossier ne doit etre cree sans approbation");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("--approve"), "stderr: {stderr}");
+}
+
+#[test]
 fn update_download_rejects_http_before_creating_output() {
     let out = std::env::temp_dir().join(format!(
         "winclean-update-http-{}-{}",
@@ -157,6 +184,7 @@ fn update_download_rejects_http_before_creating_output() {
             "--out",
         ])
         .arg(&out)
+        .arg("--approve")
         .output()
         .expect("lancer winclean");
 
