@@ -85,15 +85,23 @@ pub fn validate_https_url(url: &str) -> Result<(), CoreError> {
         || url.chars().any(char::is_whitespace)
         || !url.to_ascii_lowercase().starts_with("https://")
         || url.len() <= "https://".len()
+        || url.contains('#')
     {
         return Err(CoreError::InvalidArgument(
             "URL de mise a jour HTTPS requise".into(),
-        ));
+        )));
+    }
+
+    let authority = &url["https://".len()..].split('/').next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return Err(CoreError::InvalidArgument(
+            "URL de mise a jour HTTPS requise".into(),
+        )));
     }
     Ok(())
 }
 
-/// Telecharge un fichier via PowerShell sur Windows, apres validation HTTPS par l'appelant.
+/// Telecharge un fichier via PowerShell sur Windows, avec redirections HTTPS controlees.
 pub fn download_https_file(url: &str, destination: &Path) -> Result<(), CoreError> {
     validate_https_url(url)?;
     if let Some(parent) = destination.parent() {
@@ -103,13 +111,51 @@ pub fn download_https_file(url: &str, destination: &Path) -> Result<(), CoreErro
     {
         use std::process::Command;
 
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$current = New-Object System.Uri($env:WINCLEAN_UPDATE_URL)
+if ($current.Scheme -ine 'https') { throw 'URL initiale non HTTPS' }
+$redirects = 0
+while ($true) {
+  $request = [System.Net.HttpWebRequest]::Create($current)
+  $request.Method = 'GET'
+  $request.AllowAutoRedirect = $false
+  $request.UserAgent = 'winclean-update'
+  try {
+    $response = [System.Net.HttpWebResponse]$request.GetResponse()
+    $status = [int]$response.StatusCode
+    if ($status -ge 300 -and $status -le 399) {
+      $location = $response.Headers['Location']
+      $response.Close()
+      if ([string]::IsNullOrWhiteSpace($location)) { throw 'Redirection HTTPS sans destination' }
+      $redirects++
+      if ($redirects -gt 10) { throw 'Trop de redirections HTTPS' }
+      $next = New-Object System.Uri($current, $location)
+      if ($next.Scheme -ine 'https') { throw 'Redirection non HTTPS refusee' }
+      $current = $next
+      continue
+    }
+    if ($status -ne 200) { throw ('Reponse HTTP inattendue: ' + $status) }
+    $inputStream = $response.GetResponseStream()
+    $outputStream = [System.IO.File]::Create($env:WINCLEAN_UPDATE_DEST)
+    try {
+      $buffer = New-Object byte[] 65536
+      while (($read = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        $outputStream.Write($buffer, 0, $read)
+      }
+    } finally {
+      $outputStream.Dispose()
+      $inputStream.Dispose()
+      $response.Close()
+    }
+    break
+  } catch {
+    throw
+  }
+}
+"#;
         let output = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                "Invoke-WebRequest -Uri $env:WINCLEAN_UPDATE_URL -OutFile $env:WINCLEAN_UPDATE_DEST -MaximumRedirection 10",
-            ])
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .env("WINCLEAN_UPDATE_URL", url)
             .env("WINCLEAN_UPDATE_DEST", destination)
             .output()
@@ -119,14 +165,17 @@ pub fn download_https_file(url: &str, destination: &Path) -> Result<(), CoreErro
                 ))
             })?;
         if !output.status.success() {
-            return Err(CoreError::InvalidArgument(
-                "telechargement HTTPS de la mise a jour echoue".into(),
-            ));
+            let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(CoreError::InvalidArgument(if detail.is_empty() {
+                "telechargement HTTPS de la mise a jour echoue".into()
+            } else {
+                format!("telechargement HTTPS de la mise a jour echoue : {detail}")
+            }));
         }
         if !destination.is_file() {
             return Err(CoreError::InvalidArgument(
                 "telechargement termine sans fichier destine".into(),
-            ));
+            )));
         }
         Ok(())
     }
@@ -524,8 +573,11 @@ mod tests {
     #[test]
     fn update_download_requires_https() {
         assert!(validate_https_url("https://example.com/update.msi").is_ok());
+        assert!(validate_https_url("https://example.com/update.msi?token=abc").is_ok());
         assert!(validate_https_url("http://example.com/update.msi").is_err());
         assert!(validate_https_url("https://").is_err());
+        assert!(validate_https_url("https://user@example.com/update.msi").is_err());
+        assert!(validate_https_url("https://example.com/update.msi#fragment").is_err());
         assert!(validate_https_url("https://example.com/a b").is_err());
     }
 
