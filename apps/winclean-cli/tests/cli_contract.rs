@@ -62,3 +62,11 @@ fn repair_without_consent_is_refused() {
     assert!(result.is_err());
     assert!(!dir.join("journal").exists());
 }
+// Test for CLI Update command
+
+#[test]
+fn test_update_command_exists() {
+    // Test that the Update command exists and can be parsed
+    let cli = winclean_cli::Cli::parse_from(["winclean", "Update", "--manifest", "test.json"]);
+    assert!(matches!(cli.command, winclean_cli::Commands::Update { .. }));
+}
