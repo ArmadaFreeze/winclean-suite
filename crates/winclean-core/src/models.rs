@@ -216,6 +216,14 @@ pub enum ActionTool {
     Informational,
 }
 
+impl ActionTool {
+    /// Les outils de servicing, de sauvegarde et de pilotes exigent l'elevation,
+    /// quel que soit le drapeau declaratif porte par une action.
+    pub fn requires_admin(&self) -> bool {
+        !matches!(self, ActionTool::Informational)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RepairAction {
     pub id: String,
@@ -236,5 +244,11 @@ pub struct RepairAction {
 impl RepairAction {
     pub fn needs_confirmation(&self) -> bool {
         self.requires_explicit_consent || matches!(self.risk, RiskLevel::High | RiskLevel::Critical)
+    }
+
+    /// L'elevation est exigee des que l'outil lui-meme en a besoin, meme si un
+    /// plan fourni en JSON a mis `requires_admin` a faux.
+    pub fn requires_elevation(&self) -> bool {
+        self.requires_admin || self.tool.requires_admin()
     }
 }

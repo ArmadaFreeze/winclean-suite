@@ -240,7 +240,7 @@ fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<
                 .and_then(|v| v.as_str())
                 .map(PathBuf::from);
             match dest {
-                Some(dest) if dest.is_absolute() && !dest.to_string_lossy().starts_with("\\\\") => {
+                Some(dest) if valid_export_destination(&dest) => {
                     match winclean_drivers::export_all(&dest) {
                         Ok(path) => JobResult {
                             id: job.id.clone(),
@@ -253,7 +253,10 @@ fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<
                         Err(e) => failed(&job, &format!("export pilotes : {e}")),
                     }
                 }
-                _ => failed(&job, "destination absolue requise dans params.destination"),
+                _ => failed(
+                    &job,
+                    "destination locale absolue requise dans params.destination",
+                ),
             }
         }
     };
@@ -277,5 +280,29 @@ fn failed(job: &Job, summary: &str) -> JobResult {
         finished_at_utc: Utc::now().to_rfc3339(),
         summary: summary.to_string(),
         data: serde_json::Value::Null,
+    }
+}
+
+fn valid_export_destination(dest: &Path) -> bool {
+    winclean_core::exec::validate_local_path(dest).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_destination_rejects_unc_traversal_and_relative_paths() {
+        assert!(valid_export_destination(Path::new(r"C:\backups\drivers")));
+        assert!(!valid_export_destination(Path::new(
+            r"\\server\share\drivers"
+        )));
+        assert!(!valid_export_destination(Path::new(
+            "//server/share/drivers"
+        )));
+        assert!(!valid_export_destination(Path::new(
+            r"C:\backups\..\Windows"
+        )));
+        assert!(!valid_export_destination(Path::new("drivers")));
     }
 }

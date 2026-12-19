@@ -31,7 +31,7 @@ pub fn check_free_space(system: &SystemInfo) -> Result<(), CoreError> {
 }
 
 pub fn check_admin(action: &RepairAction, is_admin: bool) -> Result<(), CoreError> {
-    if action.requires_admin && !is_admin {
+    if action.requires_elevation() && !is_admin {
         return Err(CoreError::PolicyViolation(format!(
             "l'action '{}' exige des privileges administrateur",
             action.title
@@ -145,5 +145,35 @@ mod tests {
         )
         .unwrap();
         assert!(ensure_no_automatic_deletion(&action).is_err());
+    }
+
+    #[test]
+    fn elevation_cannot_be_disabled_by_plan_metadata() {
+        let dism: RepairAction = serde_json::from_str(
+            r#"{
+                "id":"a1","title":"Controle DISM","description":"x",
+                "target":"C:\\Windows","source":null,"tool":"dism_check_health",
+                "risk":"low","requires_admin":false,"requires_reboot":false,
+                "requires_explicit_consent":false,"requires_backup":false,
+                "rollback":"available","related_issue_ids":[]
+            }"#,
+        )
+        .unwrap();
+        assert!(!dism.requires_admin);
+        assert!(dism.requires_elevation());
+        assert!(check_admin(&dism, false).is_err());
+
+        let info: RepairAction = serde_json::from_str(
+            r#"{
+                "id":"a2","title":"Information","description":"x",
+                "target":"","source":null,"tool":"informational",
+                "risk":"low","requires_admin":false,"requires_reboot":false,
+                "requires_explicit_consent":false,"requires_backup":false,
+                "rollback":"available","related_issue_ids":[]
+            }"#,
+        )
+        .unwrap();
+        assert!(!info.requires_elevation());
+        assert!(check_admin(&info, false).is_ok());
     }
 }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use winclean_core::error::CoreError;
-use winclean_core::exec::run_tool;
+use winclean_core::exec::{run_tool, validate_local_path};
 use winclean_core::models::{Confidence, Issue, ObjectClass, ResultState, Severity};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,11 +182,7 @@ pub fn parse_enum_output(output: &str) -> Vec<DriverPackage> {
 /// Exporte tous les pilotes tiers vers un dossier de sauvegarde.
 /// `pnputil /export-driver * <dir>` : arguments separes, chemin absolu exige.
 pub fn export_all(destination: &Path) -> Result<PathBuf, CoreError> {
-    if !destination.is_absolute() {
-        return Err(CoreError::InvalidArgument(
-            "le dossier d'export doit etre un chemin absolu".into(),
-        ));
-    }
+    validate_export_destination(destination)?;
     std::fs::create_dir_all(destination)?;
     let args = vec![
         "/export-driver".to_string(),
@@ -207,6 +203,28 @@ pub fn export_all(destination: &Path) -> Result<PathBuf, CoreError> {
         ));
     }
     Ok(destination.to_path_buf())
+}
+
+fn validate_export_destination(destination: &Path) -> Result<(), CoreError> {
+    validate_local_path(destination)?;
+    match std::fs::metadata(destination) {
+        Ok(meta) if !meta.is_dir() => Err(CoreError::InvalidArgument(format!(
+            "la destination d'export n'est pas un dossier : {}",
+            destination.display()
+        ))),
+        Ok(_) => {
+            let mut entries = std::fs::read_dir(destination)?;
+            if entries.next().is_some() {
+                return Err(CoreError::PolicyViolation(format!(
+                    "le dossier d'export doit etre vide : {}",
+                    destination.display()
+                )));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 fn has_exported_inf(destination: &Path) -> bool {
@@ -305,6 +323,33 @@ mod tests {
         assert_eq!(pkgs.len(), 1);
         assert_eq!(pkgs[0].published_name, "oem12.inf");
         assert_eq!(pkgs[0].class_name.as_deref(), Some("DiskDrive"));
+    }
+
+    #[test]
+    fn export_destination_must_be_empty_local_absolute_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "winclean-drivers-export-dest-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let dest = root.join("export");
+
+        assert!(validate_export_destination(&dest).is_ok());
+        std::fs::create_dir_all(&dest).unwrap();
+        assert!(validate_export_destination(&dest).is_ok());
+
+        std::fs::write(dest.join("existant.txt"), "x").unwrap();
+        assert!(validate_export_destination(&dest).is_err());
+
+        let file_dest = root.join("fichier");
+        std::fs::write(&file_dest, "x").unwrap();
+        assert!(validate_export_destination(&file_dest).is_err());
+        assert!(validate_export_destination(Path::new(r"\\server\share\drivers")).is_err());
+        assert!(validate_export_destination(Path::new(r"C:\backups\..\Windows")).is_err());
+        assert!(validate_export_destination(Path::new("drivers")).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
