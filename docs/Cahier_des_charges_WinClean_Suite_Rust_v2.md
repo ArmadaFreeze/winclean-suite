@@ -5,6 +5,18 @@
 - Push to GitHub under ArmadaFreeze as a public repo
 - Phase 2 features: SBOM, code signing, WiX installer, signed updates
 
+## Périmètre fonctionnel : réparer sans perdre, puis nettoyer les résidus
+- Objectif principal : restaurer un Windows sain **sans perte de données**. On garde les logiciels installés, les profils, les fichiers personnels et les réglages.
+- Traiter les anomalies par les mécanismes Microsoft (DISM/CBS/SFC, API documentées). Ne jamais écrire directement dans WinSxS.
+- Nettoyage des résidus, en complément de la réparation : pilotes inutilisés, restes de pilotes, fichiers temporaires, caches, restes d'anciennes installations. Aucune suppression automatique en V1 : le projet liste et documente, il ne supprime pas.
+- Toute future suppression de résidu doit suivre ces règles :
+  - détection et liste claire de chaque élément, avec sa catégorie et son risque ;
+  - sauvegarde ou point de restauration avant toute action ;
+  - validation explicite de l'utilisateur, élément par élément ou par catégorie ;
+  - jamais de suppression pour le stockage, le boot, le chiffrement (BitLocker), les pilotes signés critiques, les clés de registre inconnues ou orphelines ;
+  - action tracée dans le journal et réversible autant que possible.
+- Ne jamais afficher un indicateur marketing « 100 % clean ».
+
 ## Exigences
 - Rust workspace with exactly 8 crates + 4 apps per spec section 5.1
 - Safe-by-default rules, README FR/EN, LICENSE, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, bug report template, CI, ADRs
