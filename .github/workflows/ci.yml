@@ -58,6 +58,24 @@ jobs:
             }
             Write-Host "Syntaxe OK: $file"
           }
+      - name: Validation du parametre ISO du runner VM
+        shell: powershell
+        run: |
+          $scriptPath = "tests/vm-scenarios/run.ps1"
+          $cases = @(
+            @{ Name = "ISO absent"; Path = ""; Message = "-IsoPath est obligatoire" },
+            @{ Name = "chemin qui n'est pas un fichier"; Path = $env:TEMP; Message = "-IsoPath doit designer un fichier ISO existant" }
+          )
+          foreach ($case in $cases) {
+            $rejected = $false
+            try {
+              & $scriptPath -IsoPath $case.Path
+            } catch {
+              if ($_.Exception.Message -notlike "*$($case.Message)*") { throw }
+              $rejected = $true
+            }
+            if (-not $rejected) { throw "Le runner n'a pas refuse: $($case.Name)" }
+          }
 
   build-x64:
     name: Build Windows x64
