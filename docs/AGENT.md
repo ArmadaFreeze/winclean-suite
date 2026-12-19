@@ -11,7 +11,8 @@ winclean-agent run [--state-dir <dossier>] [--once] [--poll-seconds <n>]
 winclean-agent status [--state-dir <dossier>]
 ```
 
-`--state-dir` vaut par defaut `C:\ProgramData\winclean\Agent`.
+`--state-dir` vaut par defaut `C:\ProgramData\winclean\Agent`. Il est resolu en
+chemin local absolu ; les chemins UNC, appareils et traversees sont refuses.
 
 - `run` : traite la file, puis surveille le dossier. `--once` fait une seule passe.
 - `status` : affiche le nombre de taches en attente, de resultats et de taches terminees.
@@ -40,7 +41,10 @@ winclean-agent status [--state-dir <dossier>]
 
 Regles de validation :
 
-- `id` : 1 a 64 caracteres, sans `/`, `\` ni `.` ;
+- `id` : 1 a 64 caracteres ASCII alphanumeriques, `-` ou `_`, hors noms de
+  peripheriques Windows reserves (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`,
+  `LPT1`-`LPT9`) ; cet identifiant sert de nom de fichier dans `results/` et
+  `done/` ;
 - `requester` : non vide ;
 - `kind` : une valeur de la liste blanche ci-dessous ;
 - un JSON invalide ou un identifiant interdit est deplace dans `rejected/`.
