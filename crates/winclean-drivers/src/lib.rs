@@ -200,24 +200,27 @@ pub fn export_all(destination: &Path) -> Result<PathBuf, CoreError> {
             outcome.exit_code, outcome.stderr
         )));
     }
-    // Verification de lisibilite : le dossier doit contenir au moins un .inf.
-    let has_inf = std::fs::read_dir(destination)
-        .map(|rd| {
-            rd.flatten().any(|e| {
-                e.path()
-                    .extension()
-                    .map(|x| x.eq_ignore_ascii_case("inf"))
-                    .unwrap_or(false)
-                    || e.path().is_dir()
-            })
-        })
-        .unwrap_or(false);
-    if !has_inf {
+    // Verification de lisibilite : un fichier .inf doit avoir ete cree (un dossier vide ne suffit pas).
+    if !has_exported_inf(destination) {
         return Err(CoreError::PolicyViolation(
             "export de pilotes vide ou illisible".into(),
         ));
     }
     Ok(destination.to_path_buf())
+}
+
+fn has_exported_inf(destination: &Path) -> bool {
+    std::fs::read_dir(destination)
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                let path = entry.path();
+                path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("inf"))
+            })
+        })
+        .unwrap_or(false)
 }
 
 /// Les packages suspects restent en audit : aucun n'est supprime.
@@ -302,5 +305,27 @@ mod tests {
         assert_eq!(pkgs.len(), 1);
         assert_eq!(pkgs[0].published_name, "oem12.inf");
         assert_eq!(pkgs[0].class_name.as_deref(), Some("DiskDrive"));
+    }
+
+    #[test]
+    fn export_verification_requires_an_inf_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "winclean-drivers-export-check-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sous-dossier")).unwrap();
+
+        assert!(
+            !has_exported_inf(&dir),
+            "un dossier ne prouve pas un export"
+        );
+        std::fs::write(dir.join("lisezmoi.txt"), "x").unwrap();
+        assert!(!has_exported_inf(&dir), "un fichier non .inf ne suffit pas");
+
+        std::fs::write(dir.join("oem1.INF"), "[Version]").unwrap();
+        assert!(has_exported_inf(&dir));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
