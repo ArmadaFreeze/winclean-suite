@@ -25,7 +25,13 @@ Sur une VM Windows avec `winclean.exe` compile dans `target\release`, lancer :
 powershell -ExecutionPolicy Bypass -File tests\vm-scenarios\run.ps1 -IsoPath E:\Windows.iso
 ```
 
-Le runner cree uniquement des rapports dans `tests\vm-scenarios\reports`. Il execute
-`info`, `scan --drivers`, `plan` et, si fournit, `sources verify`. Il ne cree, restaure
-ni execute aucune reparation. Les campagnes DISM/SFC, WinPE, BitLocker et materiel
-restent des campagnes controlees et manuelles, avec snapshot ou backup avant reprise.
+Le runner execute `info`, `scan --drivers`, `plan` et, si fourni, `sources verify`.
+Il ne cree, ne restaure ni n'execute aucune reparation. Les sorties brutes sont
+traitees dans un repertoire temporaire unique puis supprimees ; seuls les JSON
+anonymises, leur rapport HTML regene et les metadonnees de campagne restent dans
+`tests\vm-scenarios\reports`. Le runner masque les chemins du dossier Windows, les
+profils utilisateurs et les identifiants locaux connus. Inspecter les rapports avant
+partage : l'anonymisation automatisee ne remplace pas une verification humaine.
+
+Les campagnes DISM/SFC, WinPE, BitLocker et materiel restent des campagnes controlees
+et manuelles, avec snapshot ou backup avant reprise.
