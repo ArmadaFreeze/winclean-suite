@@ -56,7 +56,10 @@ le cahier des charges (`docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md`).
   interdiction de suppression automatique, validation des cles de registre et des sources.
 - `plan.rs` : construction d'un plan minimal, ordre DISM puis SFC, une action de sauvegarde
   par cle de registre, export pilotes avant toute action sur les pilotes.
-- `exec.rs` : execution d'outils sans shell, validation de chemins locaux.
+- `exec.rs` : execution d'outils sans shell, validation de chemins locaux absolus
+  (refus des UNC/appareils, traversees et segments `.`, caracteres de controle,
+  flux alternatifs `:`, caracteres interdits, espaces/points finaux et noms de
+  peripheriques Windows reserves comme `CON`, `NUL`, `COM1` ou `LPT9`).
 
 ### winclean-windows
 

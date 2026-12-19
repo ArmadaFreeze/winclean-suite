@@ -73,7 +73,8 @@ pub fn run_tool(program: &str, args: &[String]) -> Result<CommandOutcome, CoreEr
     })
 }
 
-/// Verifie qu'un chemin est absolu, local et ne contient pas de traversee manifeste.
+/// Verifie qu'un chemin est absolu, local et ne contient ni traversee, ni
+/// caractere ou nom de peripherique interdit par Windows.
 pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
     if !path.is_absolute() {
         return Err(CoreError::InvalidArgument(format!(
@@ -91,17 +92,75 @@ pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
             "les chemins UNC ou d'appareil ne sont pas acceptes : {text}"
         )));
     }
-    if text.contains("..") {
+    if text.chars().any(char::is_control) {
         return Err(CoreError::PolicyViolation(format!(
-            "traversee de repertoire interdite : {text}"
+            "caractere de controle interdit dans le chemin : {text}"
         )));
     }
-    if text.contains('\0') {
+
+    // Retire le prefixe de lecteur (`C:`) avant de controler chaque segment.
+    let body = if text.len() >= 2
+        && text.as_bytes()[0].is_ascii_alphabetic()
+        && text.as_bytes()[1] == b':'
+    {
+        &text[2..]
+    } else {
+        &text[..]
+    };
+    for segment in body.split(['\\', '/']) {
+        if segment == "." || segment == ".." {
+            return Err(CoreError::PolicyViolation(format!(
+                "traversee de repertoire interdite : {text}"
+            )));
+        }
+        if segment.is_empty() {
+            continue;
+        }
+        validate_path_segment(segment, &text)?;
+    }
+    Ok(())
+}
+
+fn validate_path_segment(segment: &str, full_path: &str) -> Result<(), CoreError> {
+    if segment
+        .chars()
+        .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+    {
         return Err(CoreError::PolicyViolation(format!(
-            "caractere nul interdit dans le chemin : {text}"
+            "caractere interdit dans un segment de chemin : {full_path}"
+        )));
+    }
+    if segment.ends_with([' ', '.']) {
+        return Err(CoreError::PolicyViolation(format!(
+            "segment de chemin termine par un espace ou un point : {full_path}"
+        )));
+    }
+    if is_reserved_device_segment(segment) {
+        return Err(CoreError::PolicyViolation(format!(
+            "nom de peripherique Windows interdit dans le chemin : {full_path}"
         )));
     }
     Ok(())
+}
+
+/// Windows nomme les peripheriques d'apres le segment avant la premiere
+/// extension (`CON`, `NUL.txt`, `COM1.log`, `LPT9`, `CLOCK$`...).
+fn is_reserved_device_segment(segment: &str) -> bool {
+    let upper = segment
+        .split('.')
+        .next()
+        .unwrap_or(segment)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$" | "CONIN$" | "CONOUT$"
+    ) {
+        return true;
+    }
+    upper.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && matches!(upper.as_bytes()[3], b'1'..=b'9')
 }
 
 /// Extrait les lignes contenant un motif (insensible a la casse) pour les journaux.
@@ -121,10 +180,65 @@ mod tests {
     #[test]
     fn local_path_validation_rejects_unc_traversal_and_relative_paths() {
         assert!(validate_local_path(Path::new(r"C:\backups\drivers")).is_ok());
+        assert!(validate_local_path(Path::new(r"C:\Program Files\WinClean 2.0\plan.json")).is_ok());
+        assert!(validate_local_path(Path::new(r"C:\backup..old\drivers")).is_ok());
         assert!(validate_local_path(Path::new("backups\\drivers")).is_err());
+        assert!(validate_local_path(Path::new("C:drivers")).is_err());
         assert!(validate_local_path(Path::new(r"\\server\share\backups")).is_err());
         assert!(validate_local_path(Path::new("//server/share/backups")).is_err());
+        assert!(validate_local_path(Path::new(r"\\.\PhysicalDrive0")).is_err());
+        assert!(validate_local_path(Path::new(r"\\?\C:\Windows")).is_err());
         assert!(validate_local_path(Path::new(r"C:\backups\..\Windows")).is_err());
+        assert!(validate_local_path(Path::new(r"C:\backups\.\drivers")).is_err());
         assert!(validate_local_path(Path::new("C:\\backups\\bad\0name")).is_err());
+        assert!(validate_local_path(Path::new("C:\\backups\\bad\nname")).is_err());
+    }
+
+    #[test]
+    fn local_path_validation_rejects_alternate_streams_and_invalid_segments() {
+        for path in [
+            r"C:\backups\file:stream",
+            r"C:\backups\file::$DATA",
+            r"C:\backups\trailing.",
+            r"C:\backups\trailing ",
+            r"C:\backups\bad<name",
+            r"C:\backups\bad>name",
+            "C:\\backups\\bad\"name",
+            r"C:\backups\bad|name",
+            r"C:\backups\bad?name",
+            r"C:\backups\bad*name",
+        ] {
+            assert!(
+                validate_local_path(Path::new(path)).is_err(),
+                "path: {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn local_path_validation_rejects_windows_device_names() {
+        for path in [
+            r"C:\backups\CON",
+            r"C:\backups\con.txt",
+            r"C:\backups\PRN",
+            r"C:\backups\AUX.log",
+            r"C:\backups\NUL ",
+            r"C:\backups\NUL.tar.gz",
+            r"C:\backups\CLOCK$",
+            r"C:\backups\CONIN$",
+            r"C:\backups\CONOUT$",
+            r"C:\backups\COM1",
+            r"C:\backups\com9.log",
+            r"C:\backups\LPT1",
+            r"C:\backups\LPT9 .txt",
+        ] {
+            assert!(
+                validate_local_path(Path::new(path)).is_err(),
+                "path: {path}"
+            );
+        }
+        assert!(validate_local_path(Path::new(r"C:\backups\CONSOLE\file.txt")).is_ok());
+        assert!(validate_local_path(Path::new(r"C:\backups\COM0\file.txt")).is_ok());
+        assert!(validate_local_path(Path::new(r"C:\backups\.hidden\file.txt")).is_ok());
     }
 }
