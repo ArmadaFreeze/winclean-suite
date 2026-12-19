@@ -1,6 +1,6 @@
 # Contribuer a winclean Suite
 
-Merci de contribuer. Le projet suit les regles du cahier des charges (`docs/Cahier_des_charges_winclean_Suite_Rust.docx`).
+Merci de contribuer. Le projet suit les regles du cahier des charges (`docs/Cahier_des_charges_WinClean_Suite_Rust_v2.md`).
 
 ## Regles non negociables
 
