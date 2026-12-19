@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use winclean_core::error::CoreError;
-use winclean_core::exec::{grep_lines, run_tool, CommandOutcome};
+use winclean_core::exec::{grep_lines, run_tool, validate_local_path, CommandOutcome};
 use winclean_core::models::{Confidence, Issue, ObjectClass, ResultState, Severity};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,21 +32,16 @@ fn dism_image_args(image: Option<&Path>) -> Vec<String> {
     }
 }
 
-fn not_absolute_error(image: Option<&Path>) -> Result<(), CoreError> {
+fn validate_image_path(image: Option<&Path>) -> Result<(), CoreError> {
     if let Some(path) = image {
-        if !path.is_absolute() {
-            return Err(CoreError::InvalidArgument(format!(
-                "le chemin d'image hors ligne doit etre absolu : {}",
-                path.display()
-            )));
-        }
+        validate_local_path(path)?;
     }
     Ok(())
 }
 
 /// DISM /CheckHealth : rapide, signale si une corruption est deja marquee.
 pub fn check_health(image: Option<&Path>) -> Result<ServicingResult, CoreError> {
-    not_absolute_error(image)?;
+    validate_image_path(image)?;
     let mut args = dism_image_args(image);
     args.push("/CheckHealth".to_string());
     let outcome = run_tool("dism.exe", &args)?;
@@ -55,7 +50,7 @@ pub fn check_health(image: Option<&Path>) -> Result<ServicingResult, CoreError> 
 
 /// DISM /ScanHealth : analyse complete, plus longue.
 pub fn scan_health(image: Option<&Path>) -> Result<ServicingResult, CoreError> {
-    not_absolute_error(image)?;
+    validate_image_path(image)?;
     let mut args = dism_image_args(image);
     args.push("/ScanHealth".to_string());
     let outcome = run_tool("dism.exe", &args)?;
@@ -67,14 +62,9 @@ pub fn restore_health(
     image: Option<&Path>,
     source: Option<&Path>,
 ) -> Result<ServicingResult, CoreError> {
-    not_absolute_error(image)?;
+    validate_image_path(image)?;
     if let Some(src) = source {
-        if !src.is_absolute() {
-            return Err(CoreError::InvalidArgument(format!(
-                "la source de reparation doit etre un chemin absolu : {}",
-                src.display()
-            )));
-        }
+        validate_local_path(src)?;
     }
     let mut args = dism_image_args(image);
     args.push("/RestoreHealth".to_string());
@@ -202,6 +192,15 @@ mod tests {
             args,
             vec!["/Online".to_string(), "/Cleanup-Image".to_string()]
         );
+    }
+
+    #[test]
+    fn rejects_relative_unc_and_traversal_paths() {
+        assert!(check_health(Some(Path::new("Windows"))).is_err());
+        assert!(scan_health(Some(Path::new("\\\\server\\share\\Windows"))).is_err());
+        assert!(restore_health(None, Some(Path::new("\\\\server\\share\\install.wim"))).is_err());
+        assert!(restore_health(None, Some(Path::new("D:\\sources\\..\\Windows"))).is_err());
+        assert!(restore_health(Some(Path::new("D:\\sources\\..\\Windows")), None).is_err());
     }
 
     #[test]
