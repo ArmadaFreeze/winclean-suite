@@ -360,10 +360,8 @@ mod tests {
     }
 
     fn temp_state_dir(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "winclean-agent-{name}-{}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("winclean-agent-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         path
     }
@@ -426,8 +424,12 @@ mod tests {
         assert!(!valid_export_destination(Path::new(
             r"\\server\share\drivers"
         )));
-        assert!(!valid_export_destination(Path::new("//server/share/drivers")));
-        assert!(!valid_export_destination(Path::new(r"C:\backups\..\Windows")));
+        assert!(!valid_export_destination(Path::new(
+            "//server/share/drivers"
+        )));
+        assert!(!valid_export_destination(Path::new(
+            r"C:\backups\..\Windows"
+        )));
         assert!(!valid_export_destination(Path::new("drivers")));
     }
 
@@ -436,7 +438,11 @@ mod tests {
         let state_dir = temp_state_dir("completed-move");
         let (queue, results, done) = ensure_dirs(&state_dir).unwrap();
         let job_path = queue.join("task.json");
-        fs::write(&job_path, serde_json::to_string(&job("task-1", "operator")).unwrap()).unwrap();
+        fs::write(
+            &job_path,
+            serde_json::to_string(&job("task-1", "operator")).unwrap(),
+        )
+        .unwrap();
         fs::create_dir(done.join("task-1.json")).unwrap();
 
         let first_run = run(&state_dir, true, 0);
