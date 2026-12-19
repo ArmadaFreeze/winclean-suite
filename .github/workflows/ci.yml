@@ -62,19 +62,26 @@ jobs:
         shell: powershell
         run: |
           $scriptPath = "tests/vm-scenarios/run.ps1"
+          $nonIsoPath = Join-Path $env:TEMP ("winclean-vm-test-" + [guid]::NewGuid().ToString("N") + ".txt")
+          New-Item -ItemType File -Path $nonIsoPath | Out-Null
           $cases = @(
             @{ Name = "ISO absent"; Path = ""; Message = "-IsoPath est obligatoire" },
-            @{ Name = "chemin qui n'est pas un fichier"; Path = $env:TEMP; Message = "-IsoPath doit designer un fichier ISO existant" }
+            @{ Name = "chemin qui n'est pas un fichier"; Path = $env:TEMP; Message = "-IsoPath doit designer un fichier ISO existant" },
+            @{ Name = "fichier sans extension ISO"; Path = $nonIsoPath; Message = "-IsoPath doit designer un fichier avec extension .iso" }
           )
-          foreach ($case in $cases) {
-            $rejected = $false
-            try {
-              & $scriptPath -IsoPath $case.Path
-            } catch {
-              if ($_.Exception.Message -notlike "*$($case.Message)*") { throw }
-              $rejected = $true
+          try {
+            foreach ($case in $cases) {
+              $rejected = $false
+              try {
+                & $scriptPath -IsoPath $case.Path
+              } catch {
+                if ($_.Exception.Message -notlike "*$($case.Message)*") { throw }
+                $rejected = $true
+              }
+              if (-not $rejected) { throw "Le runner n'a pas refuse: $($case.Name)" }
             }
-            if (-not $rejected) { throw "Le runner n'a pas refuse: $($case.Name)" }
+          } finally {
+            Remove-Item -LiteralPath $nonIsoPath -Force -ErrorAction SilentlyContinue
           }
 
   build-x64:

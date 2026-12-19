@@ -21,6 +21,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($IsoPath)) { throw "-IsoPath est obligatoire pour conserver l'empreinte SHA-256 de l'ISO de la campagne" }
     $resolvedIsoPath = (Resolve-Path -LiteralPath $IsoPath -ErrorAction Stop).Path
     if (-not (Test-Path -LiteralPath $resolvedIsoPath -PathType Leaf)) { throw "-IsoPath doit designer un fichier ISO existant" }
+    if ([IO.Path]::GetExtension($resolvedIsoPath) -ine ".iso") { throw "-IsoPath doit designer un fichier avec extension .iso" }
 
     $exe = (Resolve-Path $WincleanExe -ErrorAction Stop).Path
     $reportRoot = [IO.Path]::GetFullPath($ReportDir)
