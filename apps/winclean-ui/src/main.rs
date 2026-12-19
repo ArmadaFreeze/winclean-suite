@@ -35,6 +35,7 @@ struct wincleanApp {
     busy: bool,
     status: String,
     log: Vec<String>,
+    scan_rx: Option<std::sync::mpsc::Receiver<Result<ScanReport, winclean_core::CoreError>>>,
 }
 
 impl wincleanApp {
@@ -51,15 +52,34 @@ impl wincleanApp {
             busy: false,
             status: "Pret. Le scan est en lecture seule et ne modifie rien.".into(),
             log: Vec::new(),
+            scan_rx: None,
         }
     }
 
     fn run_scan(&mut self) {
+        if self.busy {
+            return;
+        }
         self.busy = true;
         self.status = "Analyse en lecture seule en cours...".into();
         self.log.clear();
-        match orch::scan_system(self.deep_scan, self.include_drivers) {
-            Ok(report) => {
+        let deep = self.deep_scan;
+        let include_drivers = self.include_drivers;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.scan_rx = Some(receiver);
+        std::thread::spawn(move || {
+            let _ = sender.send(orch::scan_system(deep, include_drivers));
+        });
+    }
+
+    fn poll_scan(&mut self, ctx: &egui::Context) {
+        let Some(receiver) = self.scan_rx.as_ref() else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(Ok(report)) => {
+                self.scan_rx = None;
+                self.busy = false;
                 self.system = report.system.clone();
                 self.status = format!("Scan termine : {}", report.summary_text());
                 self.plan = orch::make_plan(&report, None).ok();
@@ -68,11 +88,20 @@ impl wincleanApp {
                 self.consent = false;
                 self.screen = Screen::Resultats;
             }
-            Err(e) => {
-                self.status = format!("Echec du scan : {e}");
+            Ok(Err(error)) => {
+                self.scan_rx = None;
+                self.busy = false;
+                self.status = format!("Echec du scan : {error}");
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.scan_rx = None;
+                self.busy = false;
+                self.status = "Le scan en arriere-plan s'est arrete sans resultat.".into();
             }
         }
-        self.busy = false;
     }
 
     fn execute(&mut self) {
@@ -398,6 +427,7 @@ impl wincleanApp {
 
 impl eframe::App for wincleanApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_scan(ctx);
         egui::TopBottomPanel::top("nav").show(ctx, |ui| {
             ui.add_space(4.0);
             self.nav(ui);
