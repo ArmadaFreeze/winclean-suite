@@ -30,7 +30,10 @@ Controles effectues :
 
 Construit un plan minimal a partir du rapport. `--source` exige un manifeste
 `winclean-source.json` valide contre le systeme courant (edition, architecture,
-build, langue, signature) sinon le plan est refuse.
+build, langue, signature) sinon le plan est refuse. Le chemin de source doit
+etre local et absolu. Lorsque `sha256` est renseigne (64 caracteres
+hexadecimaux), l'empreinte du fichier source est comparee avant d'accepter la
+source ; laisser `null` pour ne pas fournir d'empreinte.
 
 Exemple de manifeste de source :
 
@@ -42,7 +45,7 @@ Exemple de manifeste de source :
   "build": 22631,
   "ubr": 3000,
   "language": "fr-FR",
-  "sha256": "facultatif",
+  "sha256": null,
   "signature_verified": true,
   "official_microsoft": true
 }

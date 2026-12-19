@@ -72,11 +72,7 @@ fn normalize_drive(input: &str) -> Result<String, CoreError> {
 }
 
 fn validate_recovery_source(source: &Path) -> Result<(), CoreError> {
-    if !source.is_absolute() {
-        return Err(CoreError::InvalidArgument(
-            "source absolue requise (ex. E:\\sources\\install.wim)".into(),
-        ));
-    }
+    winclean_core::exec::validate_local_path(source)?;
     if !source.is_file() {
         return Err(CoreError::InvalidArgument(format!(
             "fichier source introuvable ou invalide : {}",
@@ -347,6 +343,9 @@ mod tests {
     #[test]
     fn recovery_source_requires_absolute_path() {
         assert!(validate_recovery_source(Path::new("sources\\install.wim")).is_err());
+        assert!(validate_recovery_source(Path::new(r"\\server\share\install.wim")).is_err());
+        assert!(validate_recovery_source(Path::new("//server/share/install.wim")).is_err());
+        assert!(validate_recovery_source(Path::new(r"C:\sources\..\Windows\winre.wim")).is_err());
     }
 
     #[test]
