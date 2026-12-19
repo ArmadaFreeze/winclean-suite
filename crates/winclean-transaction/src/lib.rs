@@ -78,9 +78,13 @@ pub struct Journal {
 }
 
 impl Journal {
-    /// Ouvre (ou cree) un dossier de journal.
+    /// Ouvre (ou cree) un dossier de journal apres validation du chemin local.
+    ///
+    /// Un chemin relatif est resolu depuis le dossier courant, puis le chemin
+    /// absolu obtenu est verifie : UNC, appareils, traversees et caracteres de
+    /// controle sont refuses avant toute creation de dossier.
     pub fn open(root: impl AsRef<Path>) -> std::io::Result<Self> {
-        let root = root.as_ref().to_path_buf();
+        let root = resolve_journal_root(root.as_ref())?;
         fs::create_dir_all(root.join("transactions"))?;
         Ok(Self { root })
     }
@@ -90,7 +94,7 @@ impl Journal {
     }
 
     fn dir_for(&self, id: &str) -> Result<PathBuf, std::io::Error> {
-        if id.is_empty() || id.contains("..") || id.contains(['/', '\\']) {
+        if !is_safe_transaction_id(id) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "identifiant de transaction invalide",
@@ -235,6 +239,49 @@ impl Journal {
     }
 }
 
+/// Resout et valide la racine du journal comme chemin local absolu.
+fn resolve_journal_root(root: &Path) -> std::io::Result<PathBuf> {
+    if root.as_os_str().is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "dossier de journal vide",
+        ));
+    }
+    let resolved = if root.is_absolute() {
+        root.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(root)
+    };
+    winclean_core::exec::validate_local_path(&resolved).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("chemin de journal invalide : {e}"),
+        )
+    })?;
+    Ok(resolved)
+}
+
+fn is_reserved_windows_device_name(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CLOCK$") {
+        return true;
+    }
+    upper.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && matches!(upper.as_bytes()[3], b'1'..=b'9')
+}
+
+/// Les identifiants servent de noms de dossier sous `transactions/` :
+/// liste blanche ASCII stricte pour empecher toute sortie de la racine.
+fn is_safe_transaction_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && !is_reserved_windows_device_name(id)
+}
+
 /// Marque les transactions restees "Running" comme interrompues et l'indique.
 pub fn recover_interrupted(journal: &Journal) -> std::io::Result<Vec<Transaction>> {
     let pending = journal.pending_recovery()?;
@@ -294,6 +341,50 @@ mod tests {
             .join(&tx.id)
             .join("events.jsonl")
             .exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn journal_root_rejects_non_local_or_traversal_paths() {
+        assert!(Journal::open("").is_err());
+        assert!(Journal::open(r"\\server\share\journal").is_err());
+        assert!(Journal::open(r"C:\journal\..\Windows").is_err());
+        assert!(Journal::open("..\\journal").is_err());
+        assert!(Journal::open("C:journal").is_err());
+        assert!(Journal::open("C:\\journal\\bad\0name").is_err());
+    }
+
+    #[test]
+    fn transaction_dir_requires_safe_identifier() {
+        let root = temp_dir("journal-ids");
+        let journal = Journal::open(&root).unwrap();
+        let valid = journal.dir_for("job-2026_01").unwrap();
+        assert!(valid.starts_with(root.join("transactions")));
+        assert!(valid.ends_with("job-2026_01"));
+
+        let too_long = "x".repeat(65);
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\\b",
+            "a.b",
+            "a:b",
+            "C:evil",
+            "job id",
+            "job\n",
+            "tache-é",
+            "CON",
+            "con",
+            "NUL",
+            "COM1",
+            "LPT9",
+            too_long.as_str(),
+        ] {
+            let err = journal.dir_for(bad).expect_err(bad);
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "id: {bad:?}");
+        }
         let _ = fs::remove_dir_all(root);
     }
 }
