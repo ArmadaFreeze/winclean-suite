@@ -132,7 +132,7 @@ uniquement sur les anomalies reellement levees. HTML echappe (protection XSS).
 | Serialisation | `serde` + `serde_json` |
 | Erreurs | `thiserror` (libs) |
 | Journalisation | `tracing` (workspace), journal transactionnel JSONL |
-| Base locale | `rusqlite` en dependance optionnelle (feature `sqlite`, non activee par defaut) |
+| Base locale | Aucune base SQLite embarquee : etat et journal en JSON/JSONL |
 
 ## Securite de la chaine d'approvisionnement
 
