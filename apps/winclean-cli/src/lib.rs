@@ -310,6 +310,21 @@ pub fn make_plan(report: &ScanReport, source_path: Option<&Path>) -> Result<Repa
     Ok(build_plan(&report.system, &report.issues, source))
 }
 
+fn resolve_local_backup_dir(path: &Path) -> Result<PathBuf, CoreError> {
+    if path.as_os_str().is_empty() {
+        return Err(CoreError::InvalidArgument(
+            "le dossier de sauvegarde ne peut pas etre vide".into(),
+        ));
+    }
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    validate_local_path(&resolved)?;
+    Ok(resolved)
+}
+
 /// Execute un plan approuve, avec journal durable et sauvegardes.
 /// `approve` doit etre vrai : aucune reparation ne demarre sans consentement explicite.
 pub fn execute_plan(
@@ -323,7 +338,7 @@ pub fn execute_plan(
             "consentement explicite requis : relancer avec --approve apres revue du plan".into(),
         ));
     }
-    if plan.actions.iter().any(|a| a.requires_admin) && !plan.system.is_admin {
+    if plan.actions.iter().any(|a| a.requires_elevation()) && !plan.system.is_admin {
         return Err(CoreError::PolicyViolation(
             "privileges administrateur requis pour executer ce plan".into(),
         ));
@@ -339,9 +354,10 @@ pub fn execute_plan(
             continue;
         }
     }
+    let backup_dir = resolve_local_backup_dir(backup_dir)?;
 
     let journal = Journal::open(journal_dir)?;
-    let _ = recover_interrupted(&journal);
+    recover_interrupted(&journal)?;
 
     let rollback = if plan.actions.iter().any(|a| {
         matches!(
@@ -361,7 +377,6 @@ pub fn execute_plan(
     )?;
     journal.set_status(&mut tx, TransactionStatus::Running)?;
 
-    let backup_dir = backup_dir.to_path_buf();
     let mut outcomes: Vec<ActionOutcome> = Vec::new();
     let mut all_success = true;
     let mut any_reboot = false;
@@ -445,7 +460,7 @@ fn check_current_execution_policy(
     plan: &RepairPlan,
     current: &winclean_core::models::SystemInfo,
 ) -> Result<(), CoreError> {
-    if plan.actions.iter().any(|a| a.requires_admin) && !current.is_admin {
+    if plan.actions.iter().any(|a| a.requires_elevation()) && !current.is_admin {
         return Err(CoreError::PolicyViolation(
             "privileges administrateur requis pour executer ce plan (etat courant)".into(),
         ));
@@ -647,5 +662,26 @@ mod tests {
         let mut current = healthy_system();
         current.free_bytes = policy::MIN_FREE_BYTES - 1;
         assert!(check_current_execution_policy(&plan, &current).is_err());
+    }
+
+    #[test]
+    fn current_policy_does_not_trust_requires_admin_flag() {
+        let snapshot = healthy_system();
+        let mut plan = build_plan(&snapshot, &[], None);
+        plan.actions[0].requires_admin = false;
+        let mut current = healthy_system();
+        current.is_admin = false;
+        assert!(check_current_execution_policy(&plan, &current).is_err());
+    }
+
+    #[test]
+    fn backup_dir_is_resolved_locally_and_rejects_unsafe_paths() {
+        let resolved = resolve_local_backup_dir(Path::new("backups")).unwrap();
+        assert!(resolved.is_absolute());
+        assert!(resolved.ends_with("backups"));
+        assert!(resolve_local_backup_dir(Path::new("")).is_err());
+        assert!(resolve_local_backup_dir(Path::new(r"\\server\share\backups")).is_err());
+        assert!(resolve_local_backup_dir(Path::new(r"C:\backups\..\Windows")).is_err());
+        assert!(resolve_local_backup_dir(Path::new(r"..\backups")).is_err());
     }
 }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use winclean_core::error::CoreError;
-use winclean_core::exec::run_tool;
+use winclean_core::exec::{run_tool, validate_local_path};
 use winclean_core::models::{Confidence, Issue, ObjectClass, ResultState, Severity};
 use winclean_core::policy::validate_hive_key;
 use winclean_windows::{
@@ -231,11 +231,7 @@ pub fn findings_to_issues(findings: &[RegistryFinding]) -> Vec<Issue> {
 /// Exporte une cle via reg.exe export (sauvegarde R1). Arguments separes.
 pub fn export_key(key: &str, destination: &Path) -> Result<PathBuf, CoreError> {
     validate_hive_key(key)?;
-    if !destination.is_absolute() {
-        return Err(CoreError::InvalidArgument(
-            "le fichier de sauvegarde doit etre un chemin absolu".into(),
-        ));
-    }
+    validate_local_path(destination)?;
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -263,6 +259,7 @@ pub fn export_key(key: &str, destination: &Path) -> Result<PathBuf, CoreError> {
 
 /// Sauvegarde toutes les ruches selectionnees dans un dossier horodate.
 pub fn backup_hives(windows_dir: &Path, backup_dir: &Path) -> Result<Vec<PathBuf>, CoreError> {
+    validate_local_path(backup_dir)?;
     let mut saved = Vec::new();
     for hive in list_hive_files(windows_dir) {
         if !hive.accessible || hive.protected_system {
@@ -295,5 +292,21 @@ mod tests {
     fn rejects_bad_key_on_export() {
         let result = export_key("INVALID\\KEY", Path::new("C:\\temp\\x.reg"));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_unsafe_backup_destinations_before_calling_reg() {
+        let key = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa";
+        assert!(export_key(key, Path::new("x.reg")).is_err());
+        assert!(export_key(key, Path::new(r"\\server\share\x.reg")).is_err());
+        assert!(export_key(key, Path::new("//server/share/x.reg")).is_err());
+        assert!(export_key(key, Path::new(r"C:\temp\..\x.reg")).is_err());
+
+        assert!(backup_hives(
+            Path::new(r"C:\Windows"),
+            Path::new(r"\\server\share\backups")
+        )
+        .is_err());
+        assert!(backup_hives(Path::new(r"C:\Windows"), Path::new("backups")).is_err());
     }
 }

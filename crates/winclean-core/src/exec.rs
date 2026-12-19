@@ -73,7 +73,7 @@ pub fn run_tool(program: &str, args: &[String]) -> Result<CommandOutcome, CoreEr
     })
 }
 
-/// Verifie qu'un chemin est absolu et ne contient pas de traversee manifeste.
+/// Verifie qu'un chemin est absolu, local et ne contient pas de traversee manifeste.
 pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
     if !path.is_absolute() {
         return Err(CoreError::InvalidArgument(format!(
@@ -82,14 +82,23 @@ pub fn validate_local_path(path: &Path) -> Result<(), CoreError> {
         )));
     }
     let text = path.to_string_lossy();
-    if text.starts_with("\\\\") {
+    let mut chars = text.chars();
+    if matches!(
+        (chars.next(), chars.next()),
+        (Some('\\' | '/'), Some('\\' | '/'))
+    ) {
         return Err(CoreError::PolicyViolation(format!(
-            "les chemins UNC ne sont pas acceptes : {text}"
+            "les chemins UNC ou d'appareil ne sont pas acceptes : {text}"
         )));
     }
     if text.contains("..") {
         return Err(CoreError::PolicyViolation(format!(
             "traversee de repertoire interdite : {text}"
+        )));
+    }
+    if text.contains('\0') {
+        return Err(CoreError::PolicyViolation(format!(
+            "caractere nul interdit dans le chemin : {text}"
         )));
     }
     Ok(())
@@ -103,4 +112,19 @@ pub fn grep_lines(text: &str, needle: &str) -> Vec<String> {
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_path_validation_rejects_unc_traversal_and_relative_paths() {
+        assert!(validate_local_path(Path::new(r"C:\backups\drivers")).is_ok());
+        assert!(validate_local_path(Path::new("backups\\drivers")).is_err());
+        assert!(validate_local_path(Path::new(r"\\server\share\backups")).is_err());
+        assert!(validate_local_path(Path::new("//server/share/backups")).is_err());
+        assert!(validate_local_path(Path::new(r"C:\backups\..\Windows")).is_err());
+        assert!(validate_local_path(Path::new("C:\\backups\\bad\0name")).is_err());
+    }
 }
