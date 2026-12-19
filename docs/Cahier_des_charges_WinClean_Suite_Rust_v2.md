@@ -24,8 +24,8 @@
 - `cargo fmt --all -- --check`: OK
 - CI green on GitHub (latest run success: Build Windows x64 + Qualite)
 - Phase 0/1 implemented; Phase 2 in progress: cargo-deny, Cargo metadata SBOM, Authenticode-signed release binaries/MSI (requires repository secrets), and WiX MSI are configured.
-- The signed update command remains unimplemented until the release-manifest format and embedded publisher trust key are selected. VM validation scenarios also remain.
+- The signed update verification command is implemented for Windows Authenticode artifacts. Manifest download/installation automation and VM validation scenarios remain.
 - GitHub repo: https://github.com/ArmadaFreeze/winrepair-suite (main, public)
 
 ## Prochaine étape
-- Define and pin the trusted signing key and signed update manifest before implementing update verification/download. Do not treat the SHA-256 checksums as a signature.
+- Continue with the signed update end-to-end: keep an explicit publisher thumbprint trust anchor in the client and add explicit download/installer approval. Do not treat SHA-256 checksums as a signature.

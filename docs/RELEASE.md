@@ -12,13 +12,16 @@ pas configures dans les parametres Actions du depot :
 
 - `WINCLEAN_SIGNING_CERT_BASE64` : certificat Authenticode PFX encode en Base64 ;
 - `WINCLEAN_SIGNING_CERT_PASSWORD` : mot de passe du PFX.
+- `WINCLEAN_PUBLISHER_THUMBPRINT` : empreinte SHA-1 du certificat publie, identique
+  a celle emballee dans les binaires pendant la compilation release.
 
 Le certificat doit etre autorise pour la signature de code et inclure sa cle
 privee. Le runner importe le certificat dans son magasin temporaire, signe les
 executables et le MSI avec SHA-256 et horodatage RFC 3161, puis supprime le PFX.
 Ne jamais committer le certificat, son mot de passe, ni le PFX encode.
 
-Les mises a jour automatiques ne sont pas activees par cette signature seule :
-elles necessitent aussi un format de manifeste et une ancre de confiance
-integree au client. Voir le cahier des charges avant d'activer une commande de
-mise a jour.
+Les mises a jour automatiques ne sont pas activees par cette signature seule.
+La commande `winclean update verify` accepte un manifeste local, compare son
+SHA-256 a l'artefact telecharge hors ligne et exige sur Windows une signature
+Authenticode valide correspondant a l'empreinte d'editeur fournie. Elle ne lance
+aucune installation et ne telecharge aucun fichier automatiquement.

@@ -94,6 +94,21 @@ vers un dossier absolu verifie.
 
 Audit des regles documentees + inventaire des ruches ; export/sauvegarde d'une cle.
 
+### `winclean update verify --manifest <manifest.json> --artifact <fichier.msi|exe> --publisher-thumbprint <SHA1>`
+
+Verifie une mise a jour locale avant installation :
+
+- valide le manifeste JSON de schema v1 ;
+- compare l'empreinte SHA-256 de l'artefact ;
+- sur Windows, exige une signature Authenticode valide ;
+- exige que l'empreinte du signataire corresponde a celle de l'editeur accepte ;
+- refuse toute divergence entre le manifeste et l'empreinte configuree.
+
+L'option `--publisher-thumbprint` peut etre omise si le binaire a ete compile avec
+la variable `WINCLEAN_PUBLISHER_THUMBPRINT`, ce qui fournit l'ancre integree a la release.
+
+La commande ne telecharge ni n'installe automatiquement l'artefact.
+
 ## Codes de sortie
 
 - `0` : succes.

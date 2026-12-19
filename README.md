@@ -88,7 +88,7 @@ cargo run -p winclean-ui --release
 - Disques defaillants, pannes materiel, infections actives et sources absentes/incompatibles : hors perimetre.
 - Aucune suppression ni mise a jour automatique de pilote ; aucune correction automatique de registre.
 - Les operations DISM/CBS n'ont pas de rollback generique : le plan le declare (`rollback non garanti`).
-- Les mises a jour signees ne sont pas activees : une cle publique de confiance et un format de manifeste de release doivent etre definis avant toute implementation.
+- Les mises a jour disposent d'une commande de verification locale Authenticode ; le telechargement et l'installation automatique restent hors perimetre.
 - L'interface graphique execute le scan dans le thread principal (prototype) ; la version finale utilisera des taches en arriere-plan.
 
 ### Licence

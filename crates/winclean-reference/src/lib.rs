@@ -26,6 +26,170 @@ pub struct SourceFingerprint {
     pub official_microsoft: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateArtifact {
+    pub name: String,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateManifest {
+    pub schema_version: u32,
+    pub version: String,
+    pub published_at_utc: String,
+    pub artifact: UpdateArtifact,
+    pub publisher_thumbprint: String,
+}
+
+impl UpdateManifest {
+    pub fn load(path: &Path) -> Result<Self, CoreError> {
+        let data = std::fs::read_to_string(path)?;
+        let manifest: UpdateManifest = serde_json::from_str(&data)?;
+        if manifest.schema_version != 1 {
+            return Err(CoreError::InvalidArgument(format!(
+                "schema de manifeste de mise a jour non pris en charge : {}",
+                manifest.schema_version
+            )));
+        }
+        if manifest.version.is_empty()
+            || manifest.artifact.name.is_empty()
+            || manifest.artifact.sha256.len() != 64
+            || !manifest
+                .artifact
+                .sha256
+                .chars()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_hexdigit())
+        {
+            return Err(CoreError::InvalidArgument(
+                "manifeste de mise a jour incomplet".into(),
+            ));
+        }
+        Ok(manifest)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateVerification {
+    pub compatible: bool,
+    pub version: String,
+    pub artifact_name: String,
+    pub sha256: String,
+    pub authenticode_status: String,
+    pub signer_thumbprint: Option<String>,
+    pub publisher_thumbprint: String,
+}
+
+fn normalized_thumbprint(value: &str) -> Result<String, CoreError> {
+    let thumbprint: String = value.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    if thumbprint.len() != 40
+        || !thumbprint
+            .chars()
+            .all(|c| c.is_ascii_digit() || c.is_ascii_hexdigit())
+    {
+        return Err(CoreError::InvalidArgument(
+            "empreinte d'editeur invalide : attendre 40 caracteres hexadecimaux SHA-1".into(),
+        ));
+    }
+    Ok(thumbprint.to_ascii_uppercase())
+}
+
+/// Verifie un artefact de mise a jour par son SHA-256 et sa signature Authenticode.
+pub fn verify_update_artifact(
+    manifest: &UpdateManifest,
+    artifact: &Path,
+    publisher_thumbprint: &str,
+) -> Result<UpdateVerification, CoreError> {
+    let expected_thumbprint = normalized_thumbprint(publisher_thumbprint)?;
+    let manifest_thumbprint = normalized_thumbprint(&manifest.publisher_thumbprint)?;
+    if expected_thumbprint != manifest_thumbprint {
+        return Err(CoreError::InvalidSource(
+            "l'empreinte du manifeste ne correspond pas a l'editeur accepte".into(),
+        ));
+    }
+
+    let actual_sha256 = sha256_file(artifact)?;
+    if !manifest
+        .artifact
+        .sha256
+        .eq_ignore_ascii_case(&actual_sha256)
+    {
+        return Err(CoreError::InvalidSource(format!(
+            "empreinte de l'artefact invalide : attendu {}, obtenu {}",
+            manifest.artifact.sha256, actual_sha256
+        )));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+
+        let script = r#"
+$signature = Get-AuthenticodeSignature -FilePath $env:WINCLEAN_UPDATE_ARTIFACT
+[ordered]@{
+  status = $signature.Status.ToString()
+  thumbprint = if ($signature.SignerCertificate) { $signature.SignerCertificate.Thumbprint } else { $null }
+} | ConvertTo-Json -Compress
+"#;
+        let output = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("WINCLEAN_UPDATE_ARTIFACT", artifact)
+            .env("WINCLEAN_UPDATE_THUMBPRINT", &expected_thumbprint)
+            .output()
+            .map_err(|e| {
+                CoreError::InvalidArgument(format!(
+                    "impossible de lancer la verification Authenticode : {e}"
+                ))
+            })?;
+        if !output.status.success() {
+            return Err(CoreError::InvalidArgument(
+                "verification Authenticode echouee".into(),
+            ));
+        }
+        let signature: serde_json::Value = serde_json::from_slice(output.stdout.as_slice())
+            .map_err(|e| {
+                CoreError::InvalidArgument(format!("sortie Authenticode invalide : {e}"))
+            })?;
+        let status = signature
+            .get("status")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unknown")
+            .to_string();
+        let signer_thumbprint = signature
+            .get("thumbprint")
+            .and_then(|v| v.as_str())
+            .and_then(|v| normalized_thumbprint(v).ok());
+
+        if status != "Valid" {
+            return Err(CoreError::InvalidSource(format!(
+                "signature Authenticode invalide : {status}"
+            )));
+        }
+        if signer_thumbprint.as_deref() != Some(expected_thumbprint.as_str()) {
+            return Err(CoreError::InvalidSource(
+                "l'empreinte du signataire ne correspond pas a l'editeur accepte".into(),
+            ));
+        }
+
+        return Ok(UpdateVerification {
+            compatible: true,
+            version: manifest.version.clone(),
+            artifact_name: manifest.artifact.name.clone(),
+            sha256: actual_sha256,
+            authenticode_status: status,
+            signer_thumbprint,
+            publisher_thumbprint: expected_thumbprint,
+        });
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&manifest, publisher_thumbprint);
+        Err(CoreError::InvalidArgument(
+            "la verification Authenticode est disponible uniquement sur Windows".into(),
+        ))
+    }
+}
+
 impl SourceFingerprint {
     pub fn from_system(path: &str, system: &SystemInfo) -> Self {
         Self {
@@ -248,5 +412,27 @@ mod tests {
         let mut s = source();
         s.signature_verified = false;
         assert!(ensure_repair_source(&system(), &s).is_err());
+    }
+
+    #[test]
+    fn update_thumbprint_requires_valid_sha1_format() {
+        assert!(normalized_thumbprint("0123456789abcdef0123456789abcdef01234567").is_ok());
+        assert!(normalized_thumbprint("short").is_err());
+    }
+
+    #[test]
+    fn update_manifest_load_rejects_unknown_schema() {
+        let root =
+            std::env::temp_dir().join(format!("winclean-update-manifest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("update-manifest.json");
+        std::fs::write(
+            &path,
+            r#"{"schema_version":2,"version":"0.2.0","published_at_utc":"2026-12-18T00:00:00Z","artifact":{"name":"winclean-0.2.0-x64.msi","sha256":"0000000000000000000000000000000000000000000000000000000000000000"},"publisher_thumbprint":"0123456789abcdef0123456789abcdef01234567"}"#,
+        )
+        .unwrap();
+        assert!(UpdateManifest::load(&path).is_err());
+        let _ = std::fs::remove_dir_all(root);
     }
 }

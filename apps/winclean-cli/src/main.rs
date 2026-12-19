@@ -11,6 +11,8 @@ use winclean_report::ReportBundle;
 use winclean_transaction::{recover_interrupted, Journal};
 use winclean_windows::collect_system_info;
 
+const EMBEDDED_PUBLISHER_THUMBPRINT: Option<&str> = option_env!("WINCLEAN_PUBLISHER_THUMBPRINT");
+
 #[derive(Parser)]
 #[command(
     name = "winclean",
@@ -94,6 +96,11 @@ enum Commands {
         #[command(subcommand)]
         command: DriversCommands,
     },
+    /// Verifie une mise a jour signee avant installation
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommands,
+    },
     /// Outils registre (audit et sauvegarde uniquement)
     Registry {
         #[command(subcommand)]
@@ -107,6 +114,20 @@ enum SourcesCommands {
     Verify { manifest: PathBuf },
     /// Calcule l'empreinte SHA-256 d'une image (lecture seule)
     Hash { file: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum UpdateCommands {
+    /// Verifie le manifeste, le SHA-256 et la signature Authenticode d'un artefact
+    Verify {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        artifact: PathBuf,
+        /// Empreinte SHA-1 du certificat d'editeur autorise
+        #[arg(long)]
+        publisher_thumbprint: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -330,6 +351,30 @@ fn run(cli: Cli) -> Result<(), CoreError> {
             DriversCommands::Export { dest } => {
                 let path = winclean_drivers::export_all(&dest)?;
                 println!("Pilotes exportes vers {}", path.display());
+                Ok(())
+            }
+        },
+        Commands::Update { command } => match command {
+            UpdateCommands::Verify {
+                manifest,
+                artifact,
+                publisher_thumbprint,
+            } => {
+                let manifest = winclean_reference::UpdateManifest::load(&manifest)?;
+                let publisher_thumbprint = publisher_thumbprint
+                    .or_else(|| EMBEDDED_PUBLISHER_THUMBPRINT.map(str::to_string))
+                    .ok_or_else(|| {
+                        CoreError::InvalidArgument(
+                            "empreinte d'editeur absente : utiliser --publisher-thumbprint ou compiler avec WINCLEAN_PUBLISHER_THUMBPRINT"
+                                .into(),
+                        )
+                    })?;
+                let verification = winclean_reference::verify_update_artifact(
+                    &manifest,
+                    &artifact,
+                    &publisher_thumbprint,
+                )?;
+                println!("{}", serde_json::to_string_pretty(&verification)?);
                 Ok(())
             }
         },
