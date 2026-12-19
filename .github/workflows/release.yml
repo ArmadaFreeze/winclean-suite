@@ -24,6 +24,8 @@ jobs:
         run: |
           rustup target add aarch64-pc-windows-msvc
           cargo build --workspace --release --target aarch64-pc-windows-msvc
+        env:
+          WINCLEAN_PUBLISHER_THUMBPRINT: ${{ secrets.WINCLEAN_PUBLISHER_THUMBPRINT }}
       - name: Ajouter les executables ARM64 aux artefacts
         shell: pwsh
         run: |
@@ -31,10 +33,11 @@ jobs:
           $names = @("winclean.exe","winclean-agent.exe","winclean-recovery.exe","winclean-ui.exe")
           foreach ($name in $names) {
             $source = Join-Path "target\aarch64-pc-windows-msvc\release" $name
-            if (Test-Path $source) {
-              $armName = [IO.Path]::GetFileNameWithoutExtension($name) + "-arm64" + [IO.Path]::GetExtension($name)
-              Copy-Item $source "dist\$armName" -Force
+            if (-not (Test-Path $source)) {
+              throw "Executable ARM64 absent : $source"
             }
+            $armName = [IO.Path]::GetFileNameWithoutExtension($name) + "-arm64" + [IO.Path]::GetExtension($name)
+            Copy-Item $source "dist\$armName" -Force
           }
       - name: Installer WiX Toolset
         shell: pwsh
