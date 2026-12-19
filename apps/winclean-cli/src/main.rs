@@ -21,8 +21,7 @@ fn resolve_publisher_thumbprint(
         let value = value.trim();
         if value.len() != 40 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(CoreError::InvalidArgument(
-                "l'empreinte d'editeur doit contenir exactement 40 caracteres hexadecimaux"
-                    .into(),
+                "l'empreinte d'editeur doit contenir exactement 40 caracteres hexadecimaux".into(),
             ));
         }
         Ok(value.to_ascii_uppercase())
@@ -196,7 +195,7 @@ enum DriversCommands {
 enum RegistryCommands {
     /// Audit en lecture seule des regles documentees
     Audit,
-    /// Sauvegarde une cle de registre (reg export)
+    /// Sauvegarde une cle de registre (rm .reg export)
     Export { key: String, out: PathBuf },
 }
 
@@ -503,8 +502,7 @@ fn run(cli: Cli) -> Result<(), CoreError> {
         },
         Commands::Registry { command } => match command {
             RegistryCommands::Audit => {
-                let findings =
-                    winclean_registry::audit_rules(&winclean_registry::default_rules())?;
+                let findings = winclean_registry::audit_rules(&winclean_registry::default_rules())?;
                 for f in &findings {
                     println!(
                         "{} | {} | {}\\{} | etat: {:?} | attendu: {} | observe: {:?}",
