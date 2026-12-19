@@ -217,6 +217,12 @@ while ($true) {
       if ($redirects -gt 10) { throw 'Trop de redirections HTTPS' }
       $next = New-Object System.Uri($current, $location)
       if ($next.Scheme -ine 'https') { throw 'Redirection non HTTPS refusee' }
+      if (-not [string]::IsNullOrEmpty($next.UserInfo)) { throw 'Redirection avec identifiants refusee' }
+      if (-not [string]::IsNullOrEmpty($next.Fragment)) { throw 'Redirection avec fragment refusee' }
+      $absoluteRedirect = $next.AbsoluteUri
+      if ($absoluteRedirect.IndexOf('\') -ge 0) { throw 'Redirection avec antislash refusee' }
+      if ($absoluteRedirect.IndexOf('#') -ge 0) { throw 'Redirection avec fragment refusee' }
+      if ($absoluteRedirect -match '[\s\p{C}]') { throw 'Redirection avec caractere ambigu refusee' }
       $current = $next
       continue
     }
