@@ -6,6 +6,7 @@
 //! journalisee, puis deplacee dans `done/`. Aucune commande shell n'est executee.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -108,7 +109,7 @@ fn resolve_state_dir(state_dir: &Path) -> Result<PathBuf, CoreError> {
     Ok(resolved)
 }
 
-fn ensure_dirs(state_dir: &Path) -> std::io::Result<(PathBuf, PathBuf, PathBuf)> {
+fn ensure_dirs(state_dir: &Path) -> io::Result<(PathBuf, PathBuf, PathBuf)> {
     let queue = state_dir.join("queue");
     let results = state_dir.join("results");
     let done = state_dir.join("done");
@@ -118,17 +119,21 @@ fn ensure_dirs(state_dir: &Path) -> std::io::Result<(PathBuf, PathBuf, PathBuf)>
     Ok((queue, results, done))
 }
 
-fn log_line(state_dir: &Path, line: &str) {
+fn log_line(state_dir: &Path, line: &str) -> io::Result<()> {
     use std::io::Write;
-    if fs::create_dir_all(state_dir).is_ok() {
-        if let Ok(mut f) = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(state_dir.join("agent.log"))
-        {
-            let _ = writeln!(f, "{} {}", Utc::now().to_rfc3339(), line);
-        }
-    }
+    fs::create_dir_all(state_dir)?;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(state_dir.join("agent.log"))?;
+    writeln!(file, "{} {line}", Utc::now().to_rfc3339())
+}
+
+fn count_entries(dir: &Path) -> io::Result<usize> {
+    fs::read_dir(dir)?.try_fold(0usize, |count, entry| {
+        entry?;
+        Ok(count + 1)
+    })
 }
 
 fn status(state_dir: &Path) -> Result<(), CoreError> {
@@ -139,7 +144,7 @@ fn status(state_dir: &Path) -> Result<(), CoreError> {
         ("resultats", results),
         ("termines", done),
     ] {
-        let count = fs::read_dir(&dir).map(|rd| rd.count()).unwrap_or(0);
+        let count = count_entries(&dir)?;
         println!("  {name} : {count}");
     }
     Ok(())
@@ -147,13 +152,14 @@ fn status(state_dir: &Path) -> Result<(), CoreError> {
 
 fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError> {
     let (queue, results, done) = ensure_dirs(state_dir)?;
-    log_line(state_dir, "agent demarre");
+    log_line(state_dir, "agent demarre")?;
     loop {
         let mut processed = 0usize;
         let mut entries: Vec<PathBuf> = fs::read_dir(&queue)?
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false))
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<io::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|path| path.extension().map(|ext| ext == "json").unwrap_or(false))
             .collect();
         entries.sort();
         for job_path in entries {
@@ -167,7 +173,7 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
                     log_line(
                         state_dir,
                         &format!("tache refusee {} : {e}", job_path.display()),
-                    );
+                    )?;
                     let rejected = state_dir.join("rejected");
                     fs::create_dir_all(&rejected)?;
                     let file_name = job_path.file_name().ok_or_else(|| {
@@ -178,7 +184,7 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
             }
         }
         if once {
-            log_line(state_dir, &format!("passe unique : {processed} tache(s)"));
+            log_line(state_dir, &format!("passe unique : {processed} tache(s)"))?;
             return Ok(());
         }
         thread::sleep(Duration::from_secs(poll_seconds.max(1)));
@@ -187,7 +193,7 @@ fn run(state_dir: &Path, once: bool, poll_seconds: u64) -> Result<(), CoreError>
 
 fn move_job_file(source: &Path, destination: &Path) -> Result<(), CoreError> {
     fs::rename(source, destination).map_err(|error| {
-        std::io::Error::new(
+        io::Error::new(
             error.kind(),
             format!(
                 "impossible de deplacer la tache {} vers {} : {error}",
@@ -326,7 +332,7 @@ fn process_job(state_dir: &Path, job_path: &Path, results_dir: &Path) -> Result<
     log_line(
         state_dir,
         &format!("tache {} traitee : {}", job.id, result.summary),
-    );
+    )?;
     Ok(job.id.clone())
 }
 
@@ -469,6 +475,27 @@ mod tests {
 
         assert!(run(&state_dir, true, 0).is_err());
         assert!(job_path.exists());
+        fs::remove_dir_all(&state_dir).unwrap();
+    }
+
+    #[test]
+    fn status_counts_propagate_directory_read_errors() {
+        let state_dir = temp_state_dir("status-read-error");
+        fs::create_dir_all(&state_dir).unwrap();
+        let not_a_directory = state_dir.join("not-a-directory");
+        fs::write(&not_a_directory, "file").unwrap();
+
+        assert!(count_entries(&not_a_directory).is_err());
+        fs::remove_dir_all(&state_dir).unwrap();
+    }
+
+    #[test]
+    fn run_propagates_log_write_errors() {
+        let state_dir = temp_state_dir("log-write-error");
+        ensure_dirs(&state_dir).unwrap();
+        fs::create_dir(state_dir.join("agent.log")).unwrap();
+
+        assert!(run(&state_dir, true, 0).is_err());
         fs::remove_dir_all(&state_dir).unwrap();
     }
 }
