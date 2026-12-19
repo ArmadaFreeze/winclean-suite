@@ -68,7 +68,10 @@ pub fn scan_default_locations() -> Result<ResidueInventory, CoreError> {
     scan_locations(Path::new(&system.windows_dir), &temp_dirs)
 }
 
-fn scan_locations(windows_dir: &Path, temp_dirs: &[PathBuf]) -> Result<ResidueInventory, CoreError> {
+fn scan_locations(
+    windows_dir: &Path,
+    temp_dirs: &[PathBuf],
+) -> Result<ResidueInventory, CoreError> {
     let mut candidates = Vec::new();
     for path in temp_dirs {
         candidates.push(Candidate {
@@ -95,7 +98,10 @@ fn scan_locations(windows_dir: &Path, temp_dirs: &[PathBuf]) -> Result<ResidueIn
     let mut seen = Vec::new();
     for candidate in candidates {
         validate_local_path(&candidate.path)?;
-        if seen.iter().any(|path: &PathBuf| same_path(path, &candidate.path)) {
+        if seen
+            .iter()
+            .any(|path: &PathBuf| same_path(path, &candidate.path))
+        {
             continue;
         }
         seen.push(candidate.path.clone());
@@ -147,7 +153,10 @@ fn scan_root(candidate: Candidate) -> Result<ResidueEntry, CoreError> {
     if !metadata.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("le dossier de residus attendu est un fichier : {}", root.display()),
+            format!(
+                "le dossier de residus attendu est un fichier : {}",
+                root.display()
+            ),
         )
         .into());
     }
@@ -240,7 +249,10 @@ mod tests {
 
         assert!(inventory.read_only);
         assert_eq!(inventory.entries.len(), 4);
-        assert_eq!(inventory.entries[0].category, ResidueCategory::UserTemporaryFiles);
+        assert_eq!(
+            inventory.entries[0].category,
+            ResidueCategory::UserTemporaryFiles
+        );
         assert_eq!(inventory.entries[0].file_count, 1);
         assert_eq!(inventory.entries[0].bytes, 5);
         assert_eq!(inventory.entries[0].status, ResidueScanStatus::Scanned);
@@ -249,7 +261,10 @@ mod tests {
         assert_eq!(inventory.entries[1].bytes, 3);
         assert_eq!(inventory.entries[2].bytes, 7);
         assert_eq!(inventory.entries[3].bytes, 9);
-        assert_eq!(fs::read(user_temp.join("nested").join("private-name.tmp")).unwrap(), b"12345");
+        assert_eq!(
+            fs::read(user_temp.join("nested").join("private-name.tmp")).unwrap(),
+            b"12345"
+        );
 
         fs::remove_dir_all(base).unwrap();
     }
