@@ -64,4 +64,7 @@ Sans `--approve`, l'installation est refusee.
 
 L'option `--publisher-thumbprint` peut etre omise si le binaire a ete compile avec
 la variable `WINCLEAN_PUBLISHER_THUMBPRINT` (fournie par le workflow de release).
-Cette ancre est integree dans les binaires signes.
+Cette ancre est integree dans les binaires signes et ne peut pas etre remplacee
+par une empreinte differente fournie en ligne de commande. Si aucune ancre n'est
+integree (par exemple dans un build local), la commande exige une empreinte
+explicite de 40 caracteres hexadecimaux.
